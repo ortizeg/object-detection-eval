@@ -240,8 +240,6 @@ class TrtSpec(_Frozen):
     status: Literal["current", "superseded", "invalid"] = "current"
     gpu_ms: ValuePath | None = None
     gpu_runs: ValuePath | None = None
-    e2e_ms: ValuePath | None = None
-    pytorch_ms: ValuePath | None = None
     val_pt: ValuePath | None = None
     val_trt: ValuePath | None = None
     note: str | None = None
@@ -265,6 +263,7 @@ class StudyManifest(_Frozen):
     fixes: list[FixSpec] = Field(default_factory=list)
     audits: list[AuditSpec] = Field(default_factory=list)
     trt: list[TrtSpec] = Field(default_factory=list)
+    trt_e2e: str | None = None
     not_timed: list[NotTimed] = Field(default_factory=list)
 
 
@@ -663,6 +662,19 @@ def unresolved_refs(manifest: StudyManifest, row_ids: set[str]) -> list[str]:
     return sorted({r for r in refs if r not in known})
 
 
+def e2e_records(file: str | None, results: Path, missing: list[str]) -> list[dict[str, Any]]:
+    """The rows of the sibling repo's end-to-end TensorRT summary, as it wrote them."""
+    if file is None:
+        return []
+    path = results / file
+    if not path.is_file():
+        missing.append(f"trt_e2e: {file}")
+        return []
+    data = _read_json(path)
+    missing.extend(f"trt_e2e: {m}" for m in data.get("missing", []))
+    return list(data["rows"])
+
+
 def trt_records(
     specs: list[TrtSpec], results: Path, published: Mapping[str, float], missing: list[str]
 ) -> list[dict[str, Any]]:
@@ -686,8 +698,6 @@ def trt_records(
             record.update(
                 gpu_ms=_value(spec.gpu_ms, base, results),
                 gpu_runs_ms=[float(r["median_ms"]) for r in runs if isinstance(r, Mapping)],
-                e2e_ms=_value(spec.e2e_ms, base, results),
-                pytorch_ms=_value(spec.pytorch_ms, base, results),
                 val_pytorch=_value(spec.val_pt, base, results),
                 val_trt=_value(spec.val_trt, base, results),
                 published=False,
@@ -1072,6 +1082,7 @@ def build_results(
         "fixes": [f.model_dump() for f in manifest.fixes],
         "audits": audit_records(manifest.audits, results, missing),
         "trt_latency": trt_records(manifest.trt, results, published, missing),
+        "trt_e2e": e2e_records(manifest.trt_e2e, results, missing),
         "not_timed": [n.model_dump() for n in manifest.not_timed],
         "missing": missing,
     }

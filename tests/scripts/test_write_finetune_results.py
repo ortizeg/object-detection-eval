@@ -271,7 +271,6 @@ def test_trt_records_resolve_paths_and_flag_missing(tmp_path: Path) -> None:
             }
         )
     )
-    (tmp_path / "m" / "pt.json").write_text(json.dumps({"reported_median_ms": 466.2}))
     specs = [
         wfr.TrtSpec(
             key="m",
@@ -281,7 +280,6 @@ def test_trt_records_resolve_paths_and_flag_missing(tmp_path: Path) -> None:
             file="m/trt.json",
             gpu_ms=["gpu", "median"],
             gpu_runs=["gpu", "runs"],
-            pytorch_ms=wfr.FileValue(file="m/pt.json", path=["reported_median_ms"]),
             val_pt=["val", "pt"],
             val_trt=["val", "trt"],
         ),
@@ -294,11 +292,22 @@ def test_trt_records_resolve_paths_and_flag_missing(tmp_path: Path) -> None:
     out = wfr.trt_records(specs, tmp_path, {"YOLO26m": 5.85}, missing)
     assert out[0]["gpu_ms"] == 142.8
     assert out[0]["gpu_runs_ms"] == [161.2, 142.8]
-    assert out[0]["pytorch_ms"] == 466.2
     assert (out[0]["val_pytorch"], out[0]["val_trt"]) == (0.71, 0.69)
     assert out[1]["gpu_ms"] == 5.85 and out[1]["published"] is True
     assert out[2]["gpu_ms"] is None
     assert len(missing) == 1 and "trt x" in missing[0]
+
+
+def test_e2e_records_copy_the_summary_and_report_what_is_missing(tmp_path: Path) -> None:
+    (tmp_path / "s.json").write_text(
+        json.dumps({"rows": [{"key": "m", "trt_ms": 12.2}], "missing": ["l: no engine"]})
+    )
+    missing: list[str] = []
+    assert wfr.e2e_records("s.json", tmp_path, missing) == [{"key": "m", "trt_ms": 12.2}]
+    assert missing == ["trt_e2e: l: no engine"]
+    assert wfr.e2e_records("none.json", tmp_path, missing) == []
+    assert missing[-1] == "trt_e2e: none.json"
+    assert wfr.e2e_records(None, tmp_path, missing) == []
 
 
 def test_copy_dump_plain_copy_ends_with_newline(tmp_path: Path) -> None:

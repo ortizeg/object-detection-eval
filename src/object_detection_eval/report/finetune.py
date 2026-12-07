@@ -274,10 +274,41 @@ class TrtEntry(BaseModel):
     published: bool = False
     gpu_ms: float | None = None
     gpu_runs_ms: list[float] = Field(default_factory=list)
-    e2e_ms: float | None = None
+    val_pytorch: float | None = None
+    val_trt: float | None = None
+
+
+class OrtCheck(BaseModel):
+    """Engine boxes compared with ONNX Runtime's on a few valid images."""
+
+    model_config = _LOOSE
+
+    images: int
+    ort_boxes: int
+    ort_boxes_matched_iou90: int
+
+
+class E2EEntry(BaseModel):
+    """One end-to-end TensorRT timing: PIL image in, merged5 boxes out."""
+
+    model_config = _LOOSE
+
+    key: str
+    label: str
+    input: str
+    host: str
+    cpus: str
+    passes: int
+    images: int
+    trt_ms: float
+    trt_p90_ms: float
+    runs_ms: list[float]
+    stable_within_10pct: bool
     pytorch_ms: float | None = None
     val_pytorch: float | None = None
     val_trt: float | None = None
+    ort_check: OrtCheck | None = None
+    note: str = ""
 
 
 class NotTimedEntry(BaseModel):
@@ -322,6 +353,7 @@ class FinetuneResults(BaseModel):
     fixes: list[FixEntry] = Field(default_factory=list)
     audits: list[AuditEntry] = Field(default_factory=list)
     trt_latency: list[TrtEntry] = Field(default_factory=list)
+    trt_e2e: list[E2EEntry] = Field(default_factory=list)
     not_timed: list[NotTimedEntry] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
 
@@ -1486,6 +1518,54 @@ def render_scaling_png(results: FinetuneResults, path: Path) -> None:
     plt.close(fig)
 
 
+def _val_delta(pytorch: float | None, trt: float | None) -> str:
+    if pytorch is None or trt is None:
+        return _EM_DASH
+    return f"{pytorch:.3f} → {trt:.3f} ({100 * (trt - pytorch):+.1f})"
+
+
+def e2e_table(results: FinetuneResults) -> str:
+    """Every row's TensorRT end-to-end median next to its PyTorch one and its check."""
+    if not results.trt_e2e:
+        return "_No end-to-end TensorRT timing recorded._"
+    header = [
+        "Model",
+        "Input",
+        "PyTorch fp16 (ms)",
+        "TensorRT fp16 (ms)",
+        "TensorRT p90 (ms)",
+        "PyTorch / TensorRT",
+        "Engine check (val PyTorch → TRT, or boxes matching ONNX Runtime)",
+        "Host, CPUs, passes",
+        "Note",
+    ]
+    body = []
+    for e in results.trt_e2e:
+        check = _val_delta(e.val_pytorch, e.val_trt)
+        if check == _EM_DASH and e.ort_check is not None:
+            c = e.ort_check
+            check = f"{c.ort_boxes_matched_iou90}/{c.ort_boxes} boxes, {c.images} images"
+        notes = [e.note] if e.note else []
+        if not e.stable_within_10pct:
+            runs = " / ".join(f"{m:.1f}" for m in e.runs_ms)
+            notes.insert(0, f"runs differ by over 10% ({runs})")
+        ratio = _EM_DASH if e.pytorch_ms is None else f"{e.pytorch_ms / e.trt_ms:.2f}x"
+        body.append(
+            [
+                e.label,
+                e.input,
+                _EM_DASH if e.pytorch_ms is None else f"{e.pytorch_ms:.1f}",
+                f"{e.trt_ms:.1f}",
+                f"{e.trt_p90_ms:.1f}",
+                ratio,
+                check,
+                f"{e.host}, {e.cpus}, {e.passes}",
+                "; ".join(notes) or _EM_DASH,
+            ]
+        )
+    return _table(header, body)
+
+
 def trt_table(results: FinetuneResults) -> str:
     """Every TensorRT fp16 T4 number: published, anchors, and the fine-tuned engines."""
     anchors = {a.model: a for a in results.latency_anchor_t4}
@@ -1493,8 +1573,6 @@ def trt_table(results: FinetuneResults) -> str:
         "Engine",
         "Input",
         "GPU compute (ms)",
-        "End to end (ms)",
-        "PyTorch fp16 e2e (ms)",
         "Val PyTorch → TRT (Δ pt)",
         "Status / note",
     ]
@@ -1505,8 +1583,6 @@ def trt_table(results: FinetuneResults) -> str:
                 f"{name} (published, GCP T4)",
                 "640x640",
                 f"{ms:.2f}",
-                _EM_DASH,
-                _EM_DASH,
                 _EM_DASH,
                 "published",
             ]
@@ -1519,20 +1595,13 @@ def trt_table(results: FinetuneResults) -> str:
                     "640x640",
                     f"{a.median_ms:.2f}",
                     _EM_DASH,
-                    _EM_DASH,
-                    _EM_DASH,
                     "anchor",
                 ]
             )
     for trt in results.trt_latency:
         if trt.published:
             continue
-        val = _EM_DASH
-        if trt.val_pytorch is not None and trt.val_trt is not None:
-            val = (
-                f"{trt.val_pytorch:.3f} → {trt.val_trt:.3f} "
-                f"({100 * (trt.val_trt - trt.val_pytorch):+.1f})"
-            )
+        val = _val_delta(trt.val_pytorch, trt.val_trt)
         note = trt.status if trt.status != "current" else ""
         if trt.note:
             note = f"{note}: {trt.note}" if note else trt.note
@@ -1541,8 +1610,6 @@ def trt_table(results: FinetuneResults) -> str:
                 trt.label,
                 trt.input,
                 _gpu_text(trt),
-                _EM_DASH if trt.e2e_ms is None else f"{trt.e2e_ms:.1f}",
-                _EM_DASH if trt.pytorch_ms is None else f"{trt.pytorch_ms:.1f}",
                 val,
                 note or _EM_DASH,
             ]
