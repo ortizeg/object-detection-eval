@@ -527,6 +527,7 @@ costs:
 
 # Seed groups: the bootstrap scores a group as the per-draw mean of its members, so a
 # group's clustered CI is the CI of the seed-averaged model.
+
 groups:
   - {key: yolo26m_640_default, label: "YOLO26m @640, default recipe", input: "640", members: [yolo26m/default_s0, yolo26m/default_s1, yolo26m/default_s2]}
   - {key: yolo26m_640_e1, label: "YOLO26m @640, E1 recipe", input: "640", members: [yolo26m/yolo26m_e1_s0, yolo26m/yolo26m_e1_s1, yolo26m/yolo26m_e1_s2]}
@@ -786,8 +787,6 @@ trt:
     input: "640x640"
     gpu_ms: [arms, yoloe_full_640, gpu_compute, median_ms]
     gpu_runs: [arms, yoloe_full_640, gpu_compute, runs]
-    e2e_ms: [arms, yoloe_full_640, e2e, median_ms]
-    pytorch_ms: {file: yoloe/latency_t4.json, path: [runs, yoloe_full_640, reported_median_ms]}
     val_pt: [arms, yoloe_full_640, valid_mAP_50_95, pytorch]
     val_trt: [arms, yoloe_full_640, valid_mAP_50_95, trt_fp16]
     applies_to: [yoloe_640/yoloe_full_640]
@@ -797,8 +796,6 @@ trt:
     input: "1280x1280"
     gpu_ms: [arms, yoloe_full, gpu_compute, median_ms]
     gpu_runs: [arms, yoloe_full, gpu_compute, runs]
-    e2e_ms: [arms, yoloe_full, e2e, median_ms]
-    pytorch_ms: {file: yoloe/latency_t4.json, path: [runs, yoloe_full_1280, reported_median_ms]}
     val_pt: [arms, yoloe_full, valid_mAP_50_95, pytorch]
     val_trt: [arms, yoloe_full, valid_mAP_50_95, trt_fp16]
     note: "val gap is the square letterbox, not fp16 (an fp32 engine scores the same)"
@@ -809,36 +806,44 @@ trt:
     input: "1280x1280"
     gpu_ms: [arms, yoloworld_full, gpu_compute, median_ms]
     gpu_runs: [arms, yoloworld_full, gpu_compute, runs]
-    e2e_ms: [arms, yoloworld_full, e2e, median_ms]
-    pytorch_ms: {file: yoloe/latency_t4.json, path: [runs, yoloworld_full_1280, reported_median_ms]}
     val_pt: [arms, yoloworld_full, valid_mAP_50_95, pytorch]
     val_trt: [arms, yoloworld_full, valid_mAP_50_95, trt_fp16]
     note: "EfficientNMS in the engine"
     applies_to: [yoloworld/yoloworld_full, yoloworld/yoloworld_peft]
   - key: deimv2_m
-    label: "DEIMv2-M (full)"
+    label: "DEIMv2-M (full), norm layers fp32"
+    file: trt_e2e/deimv2/deimv2_m_gpu.json
+    input: "640x640"
+    gpu_ms: [reported_median_ms]
+    gpu_runs: [runs]
+    val_pt: {file: deimv2/full/valid_metrics.json, path: [mAP_50_95]}
+    val_trt: {file: trt_e2e/val/deimv2_m_metrics.json, path: [mAP_50_95]}
+    note: "timed on the end-to-end table's T4"
+    applies_to: [deimv2_m/full, deimv2_m/peft]
+  - key: deimv2_m_fp16
+    label: "DEIMv2-M (full), plain fp16"
+    status: invalid
     file: deimv2/latency_t4.json
     input: "640x640"
     gpu_ms: [tensorrt_fp16, "DEIMv2-M (full)", reported_median_ms]
     gpu_runs: [tensorrt_fp16, "DEIMv2-M (full)", runs]
-    pytorch_ms: [pytorch_fp16, "DEIMv2-M (full)", reported_median_ms]
-    applies_to: [deimv2_m/full, deimv2_m/peft]
+    note: "outputs never scored; an fp16 rebuild of the same export scores 0.217 on val (PyTorch 0.688)"
+    applies_to: []
   - key: deimv2_l
-    label: "DEIMv2-L (l_full)"
+    label: "DEIMv2-L (l_full), plain fp16"
+    status: invalid
     file: deimv2/latency_t4.json
     input: "640x640"
     gpu_ms: [tensorrt_fp16, "DEIMv2-L (l_full)", reported_median_ms]
     gpu_runs: [tensorrt_fp16, "DEIMv2-L (l_full)", runs]
-    pytorch_ms: [pytorch_fp16, "DEIMv2-L (l_full)", reported_median_ms]
-    applies_to: [deimv2_l/l_full, deimv2_l/l_peft]
+    note: "outputs never scored; an fp16 rebuild scores 0.000 on val, as do two builds with fp32 layers (ONNX Runtime on the same export: 0.705)"
+    applies_to: []
   - key: mmgdino_msda
     label: "MM-Grounding-DINO-B (peft), MSDA plugin"
     file: mmgdino/latency_trt_t4.json
     input: "800x1422"
     gpu_ms: [msda_plugin, gpu_compute, reported_median_ms]
     gpu_runs: [msda_plugin, gpu_compute, runs]
-    e2e_ms: [msda_plugin, e2e, reported_median_ms]
-    pytorch_ms: [pytorch_fp16_e2e_median_ms]
     val_pt: [msda_plugin, val_mAP_50_95, pytorch_fp32_engine_input]
     val_trt: [msda_plugin, val_mAP_50_95, trt_fp16_plugin]
     note: "GPU-compute runs 12% apart: quote the range; plugin precision loss not isolated"
@@ -850,8 +855,6 @@ trt:
     input: "800x1422"
     gpu_ms: [gpu_compute, reported_median_ms]
     gpu_runs: [gpu_compute, runs]
-    e2e_ms: [e2e, reported_median_ms]
-    pytorch_ms: [pytorch_fp16_e2e_median_ms]
     val_pt: [val_mAP_50_95, pytorch_fp32_engine_input]
     val_trt: [val_mAP_50_95, trt_fp16]
     note: "superseded by the MSDA plugin engine; slower than PyTorch"
@@ -862,8 +865,6 @@ trt:
     input: "750x1333"
     gpu_ms: [gpu_compute_median_ms]
     gpu_runs: [variants, plugin_fp16, gpu_compute, runs]
-    e2e_ms: [e2e_median_ms]
-    pytorch_ms: [pytorch_fp16_t4_e2e_median_ms]
     val_pt: [val_map_50_95_pytorch]
     val_trt: [val_map_50_95_trt]
     note: "fp32 islands do not recover the fp16 loss; an fp32 engine scores -0.18 pt"
@@ -874,7 +875,6 @@ trt:
     input: "360x640"
     gpu_ms: [e5_640, gpu_compute_median_ms]
     gpu_runs: [e5_640, gpu_compute, runs]
-    e2e_ms: [e5_640, e2e_median_ms]
     val_pt: [e5_640, val_map_50_95_pytorch]
     val_trt: [e5_640, val_map_50_95_trt]
     note: "E5 (E6 reuses it: same architecture and 360x640 engine input); same export path as the native engine; a first timing pair right after the build was 12% apart, so the engine was re-timed and the stable pair is reported"
@@ -885,7 +885,6 @@ trt:
     input: "360x640"
     gpu_ms: [e5_640, gpu_compute, reported_median_ms]
     gpu_runs: [e5_640, gpu_compute, runs]
-    e2e_ms: [e5_640, e2e, reported_median_ms]
     val_pt: [e5_640, val_mAP_50_95, pytorch_fp32_engine_input_360x640]
     val_trt: [e5_640, val_mAP_50_95, trt_fp16_plugin]
     note: "E5 (E6 reuses it: same architecture and engine input); the engine runs the unpadded 360x640 frame (PyTorch pads to 384x640); val PyTorch is fp32 at the engine's input"
@@ -896,8 +895,6 @@ trt:
     input: "1008x1008"
     gpu_ms: [round2, reported, gpu_compute_median_ms]
     gpu_runs: [round2, gpu_compute_runs]
-    e2e_ms: [round2, reported, e2e_median_ms]
-    pytorch_ms: [pytorch_fp16_reference_ms, e2e_median]
     val_pt: [round2, val_mAP_50_95, pytorch_bf16]
     val_trt: [round2, val_mAP_50_95, trt_fp16]
     note: "round-1 engine gave val 0.000 (TRT 10.3 fp16 mis-computed the ViT attention projection on sm75); fixed by an export rewrite"
@@ -908,14 +905,16 @@ trt:
     input: "1008x1008"
     gpu_ms: [gpu_compute, reported_median_ms]
     gpu_runs: [gpu_compute, runs]
-    e2e_ms: [e2e, cv2pre, median_ms]
-    pytorch_ms: {file: owlv2/latency_t4.json, path: [reported_median_ms]}
     val_pt: [val_mAP_50_95, pytorch]
     val_trt: [val_mAP_50_95, trt_fp16_cv2pre]
-    note: "e2e with cv2 pre-processing; the HF image processor alone takes ~470 ms on the CPU"
+    note: "the HF image processor alone takes ~470 ms on the CPU; the end-to-end table uses cv2 pre-processing"
     applies_to: [owlv2/full, owlv2/peft, owlv2_peft]
+
+# End to end (PIL image in, boxes out) for every engine, as collected in the sibling repo
+# by common/collect_trt_e2e.py.
+trt_e2e: trt_e2e/summary.json
 
 # Timings this study does not have, listed in the report so their absence is explicit.
 not_timed:
-  - {what: "Generative VLMs under TensorRT", why: "token-by-token generation needs TensorRT-LLM, not a TensorRT engine; VLMs are timed in PyTorch only"}
-  - {what: "YOLO26m / DEIM-M end to end at 1280", why: "only GPU compute was timed for the retrained baselines"}
+  - {what: "RTMDet-M end to end under TensorRT", why: "TensorRT 10.3 cannot build the published ONNX (its TopK asks for more than 3840 elements)"}
+  - {what: "DEIMv2-L under TensorRT", why: "no engine we built returns correct detections (val 0.000 in fp16 and with the backbone pinned to fp32), though ONNX Runtime scores 0.705 on the same export"}

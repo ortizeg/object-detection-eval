@@ -8,12 +8,14 @@ from typing import Any
 import pytest
 
 from object_detection_eval.report.finetune import (
+    E2EEntry,
     FinetuneBootstrap,
     FinetuneResults,
     ParityEntry,
     audits_table,
     budget_table,
     clip_table,
+    e2e_table,
     entry_table,
     fixes_table,
     ladder_table,
@@ -197,8 +199,6 @@ def _results() -> FinetuneResults:
                     "source": "f",
                     "gpu_ms": 142.8,
                     "gpu_runs_ms": [161.2, 142.8],
-                    "e2e_ms": 197.4,
-                    "pytorch_ms": 466.2,
                     "val_pytorch": 0.7103,
                     "val_trt": 0.6903,
                     "applies_to": ["fm_peft"],
@@ -337,6 +337,41 @@ def test_trt_table_shows_val_delta_and_status() -> None:
     assert "REF (published, GCP T4)" in table
     assert "0.710 → 0.690 (-2.0)" in table
     assert "superseded" in table
+
+
+def _e2e(key: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "key": key,
+        "label": key.upper(),
+        "input": "640",
+        "host": "A",
+        "cpus": "10",
+        "passes": 3,
+        "images": 94,
+        "trt_ms": 100.0,
+        "trt_p90_ms": 110.0,
+        "runs_ms": [101.0, 100.0],
+        "stable_within_10pct": True,
+        **extra,
+    }
+
+
+def test_e2e_table_shows_ratio_check_and_unstable_runs() -> None:
+    rows = [
+        _e2e("fm", pytorch_ms=250.0, val_pytorch=0.71, val_trt=0.69),
+        _e2e(
+            "det",
+            ort_check={"images": 20, "ort_boxes": 433, "ort_boxes_matched_iou90": 431},
+            stable_within_10pct=False,
+            runs_ms=[120.0, 100.0],
+        ),
+    ]
+    results = _results().model_copy(update={"trt_e2e": [E2EEntry.model_validate(r) for r in rows]})
+    table = e2e_table(results)
+    assert "2.50x" in table and "0.710 → 0.690 (-2.0)" in table
+    assert "431/433 boxes, 20 images" in table
+    assert "runs differ by over 10% (120.0 / 100.0)" in table
+    assert e2e_table(_results()).startswith("_No end-to-end")
 
 
 def test_fixes_and_audits_tables() -> None:

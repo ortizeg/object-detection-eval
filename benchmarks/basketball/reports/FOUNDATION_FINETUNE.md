@@ -32,7 +32,8 @@ CIs that include 0: LLMDet-large light +0.007 [-0.032, +0.032] and full -0.001 [
 (2 of 3 clips each), and YOLO-World +0.008 [-0.004, +0.026] (1 of 3). Against DEIM-M @1280
 it is +0.002 [-0.013, +0.010], also a tie. So a 22M-parameter detector at 20 ms matches a
 343M-parameter grounding model at 335 ms on this test set, but nothing here separates
-them, and with 3 clips the best any pair could reach is p = 1/8.
+them, and with 3 clips the best any pair could reach is p = 1/8. End to end (image in,
+boxes out, section 9) the YOLO26m @1280 engine takes 27.9 ms and LLMDet-large 334 ms.
 
 **YOLOX-M, the third conventional baseline.** FINAL_COMPARISON_640.md ranks YOLO26m,
 DEIM-M and YOLOX-M as the top three detectors at 640, with YOLO26m's 4.4-point lead over
@@ -759,14 +760,16 @@ so a subset run takes at least 60% of the full run's optimizer steps. Seed 0 onl
 
 ## 9. T4 latency
 
-Two measurements, not comparable with each other:
+Three measurements, not comparable with each other:
 
 - **TensorRT 10.3 fp16, GPU compute**, device-resident IO (the `trtexec
   --noDataTransfers` equivalent). This is how FINAL_COMPARISON_640.md times the
-  detectors. **End to end** where measured: PIL image in, merged5 boxes out, through
-  the TensorRT Python runtime (94 test images, batch 1, conf 0.25).
-- **Native PyTorch fp16, end to end**, same protocol, for every model, and the only
-  number for the generative VLMs.
+  detectors.
+- **TensorRT 10.3 fp16, end to end**: PIL image in, merged5 boxes out, through the
+  TensorRT Python runtime (94 test images, batch 1, conf 0.25, two same-config runs),
+  generation included for the VLMs. All on one rented T4 (host A) except PaliGemma 2 and
+  SmolVLM2 (host B). **Compare models' speed with this table.**
+- **Native PyTorch fp16, end to end**, same protocol, from earlier runs on other T4 hosts.
 
 ### Anchor: does the rented T4 reproduce the published numbers?
 
@@ -787,34 +790,35 @@ same footing as the published detectors.
 ### TensorRT fp16
 
 <!-- TABLE:ft_latency_trt START -->
-| Engine | Input | GPU compute (ms) | End to end (ms) | PyTorch fp16 e2e (ms) | Val PyTorch → TRT (Δ pt) | Status / note |
-| --- | --- | --- | --- | --- | --- | --- |
-| YOLO26m (published, GCP T4) | 640x640 | 5.85 | — | — | — | published |
-| DEIM-M (published, GCP T4) | 640x640 | 6.61 | — | — | — | published |
-| DEIM-M (anchor re-time, vast.ai T4) | 640x640 | 6.67 | — | — | — | anchor |
-| YOLOX-M (published, GCP T4) | 640x640 | 5.68 | — | — | — | published |
-| YOLOX-M (anchor re-time, vast.ai T4) | 640x640 | 5.84 | — | — | — | anchor |
-| RF-DETR-M (published, GCP T4) | 640x640 | 7.71 | — | — | — | published |
-| RTMDet-M (published, GCP T4) | 640x640 | 8.19 | — | — | — | published |
-| DAMO-YOLO-M (published, GCP T4) | 640x640 | 6.70 | — | — | — | published |
-| RT-DETRv2-M (published, GCP T4) | 640x640 | 7.93 | — | — | — | published |
-| YOLOX-M @640 (published ONNX), scaled to the reference T4 | 640x640 | 5.84 | — | — | — | measured 5.20 ms on a T4 about 11% faster than the anchor box; x 5.84/5.20 = the anchor re-time (published GCP T4: 5.68) |
-| YOLO26m @1280 (1280_s0) | 1280x1280 | 20.2 | — | — | — | — |
-| YOLOX-M @1280 (yolox_e1_1280_s0), scaled to the reference T4 | 1280x1280 | 18.9 | — | — | — | measured 16.83 ms on the same faster T4, scaled by 5.84/5.20; one graph for every 1280 arm |
-| DEIM-M @640 (e1_lr2) | 640x640 | 6.78 | — | — | — | — |
-| DEIM-M @1280 (1280_s0) | 1280x1280 | 18.2 | — | — | — | — |
-| YOLOE-26x @640 (full) | 640x640 | 11.3 | 17.1 | 28.9 | 0.708 → 0.708 (+0.0) | — |
-| YOLOE-26x @1280 (full) | 1280x1280 | 39.0 | 51.2 | 57.3 | 0.774 → 0.768 (-0.6) | val gap is the square letterbox, not fp16 (an fp32 engine scores the same) |
-| YOLO-World-v2-x @1280 (full) | 1280x1280 | 50.7 | 63.1 | 80.6 | 0.762 → 0.759 (-0.3) | EfficientNMS in the engine |
-| DEIMv2-M (full) | 640x640 | 11.1 | — | 66.0 | — | — |
-| DEIMv2-L (l_full) | 640x640 | 13.2 | — | 70.6 | — | — |
-| MM-Grounding-DINO-B (peft), MSDA plugin | 800x1422 | 143-161 | 197.4 | 466.2 | 0.710 → 0.690 (-2.0) | GPU-compute runs 12% apart: quote the range; plugin precision loss not isolated |
-| MM-Grounding-DINO-B (peft), ONNX GridSample | 800x1422 | 593.5 | 648.4 | 466.2 | 0.710 → 0.700 (-1.0) | superseded: superseded by the MSDA plugin engine; slower than PyTorch |
-| LLMDet-large (peft), MSDA plugin | 750x1333 | 334.8 | 344.4 | 734.9 | 0.739 → 0.727 (-1.2) | fp32 islands do not recover the fp16 loss; an fp32 engine scores -0.18 pt |
-| LLMDet-large @640 (peft_640_s0), MSDA plugin | 360x640 | 106.6 | 112.8 | — | 0.682 → 0.675 (-0.7) | E5 (E6 reuses it: same architecture and 360x640 engine input); same export path as the native engine; a first timing pair right after the build was 12% apart, so the engine was re-timed and the stable pair is reported |
-| MM-Grounding-DINO-B @640 (peft_640_s0), MSDA plugin | 360x640 | 50.9 | 82.0 | — | 0.568 → 0.565 (-0.3) | E5 (E6 reuses it: same architecture and engine input); the engine runs the unpadded 360x640 frame (PyTorch pads to 384x640); val PyTorch is fp32 at the engine's input |
-| SAM 3 (full), --attn-out-3d export | 1008x1008 | 432.1 | 440.8 | 1137.5 | 0.709 → 0.700 (-0.8) | round-1 engine gave val 0.000 (TRT 10.3 fp16 mis-computed the ViT attention projection on sm75); fixed by an export rewrite |
-| OWLv2-L/14 (full) | 1008x1008 | 425.0 | 505.5 | 1825.9 | 0.624 → 0.619 (-0.5) | e2e with cv2 pre-processing; the HF image processor alone takes ~470 ms on the CPU |
+| Engine | Input | GPU compute (ms) | Val PyTorch → TRT (Δ pt) | Status / note |
+| --- | --- | --- | --- | --- |
+| YOLO26m (published, GCP T4) | 640x640 | 5.85 | — | published |
+| DEIM-M (published, GCP T4) | 640x640 | 6.61 | — | published |
+| DEIM-M (anchor re-time, vast.ai T4) | 640x640 | 6.67 | — | anchor |
+| YOLOX-M (published, GCP T4) | 640x640 | 5.68 | — | published |
+| YOLOX-M (anchor re-time, vast.ai T4) | 640x640 | 5.84 | — | anchor |
+| RF-DETR-M (published, GCP T4) | 640x640 | 7.71 | — | published |
+| RTMDet-M (published, GCP T4) | 640x640 | 8.19 | — | published |
+| DAMO-YOLO-M (published, GCP T4) | 640x640 | 6.70 | — | published |
+| RT-DETRv2-M (published, GCP T4) | 640x640 | 7.93 | — | published |
+| YOLOX-M @640 (published ONNX), scaled to the reference T4 | 640x640 | 5.84 | — | measured 5.20 ms on a T4 about 11% faster than the anchor box; x 5.84/5.20 = the anchor re-time (published GCP T4: 5.68) |
+| YOLO26m @1280 (1280_s0) | 1280x1280 | 20.2 | — | — |
+| YOLOX-M @1280 (yolox_e1_1280_s0), scaled to the reference T4 | 1280x1280 | 18.9 | — | measured 16.83 ms on the same faster T4, scaled by 5.84/5.20; one graph for every 1280 arm |
+| DEIM-M @640 (e1_lr2) | 640x640 | 6.78 | — | — |
+| DEIM-M @1280 (1280_s0) | 1280x1280 | 18.2 | — | — |
+| YOLOE-26x @640 (full) | 640x640 | 11.3 | 0.708 → 0.708 (+0.0) | — |
+| YOLOE-26x @1280 (full) | 1280x1280 | 39.0 | 0.774 → 0.768 (-0.6) | val gap is the square letterbox, not fp16 (an fp32 engine scores the same) |
+| YOLO-World-v2-x @1280 (full) | 1280x1280 | 50.7 | 0.762 → 0.759 (-0.3) | EfficientNMS in the engine |
+| DEIMv2-M (full), norm layers fp32 | 640x640 | 9.44 | 0.688 → 0.687 (-0.1) | timed on the end-to-end table's T4 |
+| DEIMv2-M (full), plain fp16 | 640x640 | 11.1 | — | invalid: outputs never scored; an fp16 rebuild of the same export scores 0.217 on val (PyTorch 0.688) |
+| DEIMv2-L (l_full), plain fp16 | 640x640 | 13.2 | — | invalid: outputs never scored; an fp16 rebuild scores 0.000 on val, as do two builds with fp32 layers (ONNX Runtime on the same export: 0.705) |
+| MM-Grounding-DINO-B (peft), MSDA plugin | 800x1422 | 143-161 | 0.710 → 0.690 (-2.0) | GPU-compute runs 12% apart: quote the range; plugin precision loss not isolated |
+| MM-Grounding-DINO-B (peft), ONNX GridSample | 800x1422 | 593.5 | 0.710 → 0.700 (-1.0) | superseded: superseded by the MSDA plugin engine; slower than PyTorch |
+| LLMDet-large (peft), MSDA plugin | 750x1333 | 334.8 | 0.739 → 0.727 (-1.2) | fp32 islands do not recover the fp16 loss; an fp32 engine scores -0.18 pt |
+| LLMDet-large @640 (peft_640_s0), MSDA plugin | 360x640 | 106.6 | 0.682 → 0.675 (-0.7) | E5 (E6 reuses it: same architecture and 360x640 engine input); same export path as the native engine; a first timing pair right after the build was 12% apart, so the engine was re-timed and the stable pair is reported |
+| MM-Grounding-DINO-B @640 (peft_640_s0), MSDA plugin | 360x640 | 50.9 | 0.568 → 0.565 (-0.3) | E5 (E6 reuses it: same architecture and engine input); the engine runs the unpadded 360x640 frame (PyTorch pads to 384x640); val PyTorch is fp32 at the engine's input |
+| SAM 3 (full), --attn-out-3d export | 1008x1008 | 432.1 | 0.709 → 0.700 (-0.8) | round-1 engine gave val 0.000 (TRT 10.3 fp16 mis-computed the ViT attention projection on sm75); fixed by an export rewrite |
+| OWLv2-L/14 (full) | 1008x1008 | 425.0 | 0.624 → 0.619 (-0.5) | the HF image processor alone takes ~470 ms on the CPU; the end-to-end table uses cv2 pre-processing |
 <!-- TABLE:ft_latency_trt END -->
 
 - **Val Δ** is the TensorRT engine against PyTorch on `valid` (test was not touched by
@@ -837,9 +841,74 @@ same footing as the published detectors.
   native inputs, 8-24x the 18-20 ms of the 1280 baselines they tie. YOLOE-26x and YOLO-World, open-vocabulary
   detectors on a YOLO architecture, are the exception (39-51 ms at 1280).
 
+### End to end, TensorRT fp16
+
+<!-- TABLE:ft_latency_e2e START -->
+| Model | Input | PyTorch fp16 (ms) | TensorRT fp16 (ms) | TensorRT p90 (ms) | PyTorch / TensorRT | Engine check (val PyTorch → TRT, or boxes matching ONNX Runtime) | Host, CPUs, passes | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| YOLO26m @640 (published) | 640x640 | — | 12.2 | 14.9 | — | 433/433 boxes, 20 images | A, 10, 3 | — |
+| DEIM-M @640 (published) | 640x640 | — | 31.2 | 31.6 | — | 437/452 boxes, 20 images | A, 10, 3 | — |
+| YOLOX-M @640 (published) | 640x640 | — | 13.4 | 13.5 | — | 435/435 boxes, 20 images | A, 10, 3 | — |
+| RF-DETR-M @640 (published) | 640x640 | — | 20.1 | 20.3 | — | 443/446 boxes, 20 images | A, 10, 3 | — |
+| DAMO-YOLO-M @640 (published) | 640x640 | — | 15.4 | 15.7 | — | 616/618 boxes, 20 images | A, 10, 3 | — |
+| RT-DETRv2-M @640 (published) | 640x640 | — | 35.0 | 35.2 | — | 628/657 boxes, 20 images | A, 10, 3 | — |
+| DEIM-M @640 (e1_lr2) | 640x640 | — | 33.9 | 34.0 | — | 441/455 boxes, 20 images | A, 10, 3 | — |
+| DEIM-M @1280 (1280_s0) | 1280x1280 | — | 81.5 | 83.1 | — | 415/428 boxes, 20 images | A, 10, 3 | — |
+| YOLOX-M @1280 (e1_1280_s0) | 1280x1280 | — | 51.0 | 51.4 | — | 421/421 boxes, 20 images | A, 10, 3 | — |
+| YOLO26m @1280 (1280_s0) | 1280x1280 | — | 27.9 | 38.3 | — | 0.761 → 0.763 (+0.3) | A, 10, 3 | — |
+| YOLOE-26x @640 (full) | 640x640 | 28.9 | 17.1 | 19.9 | 1.69x | 0.708 → 0.708 (-0.0) | A, 10, 3 | — |
+| YOLOE-26x @1280 (full) | 1280x1280 | 57.3 | 54.8 | 56.9 | 1.04x | 0.774 → 0.768 (-0.6) | A, 10, 3 | — |
+| YOLO-World-v2-x @1280 (full) | 1280x1280 | 80.6 | 68.5 | 70.2 | 1.18x | 0.762 → 0.759 (-0.4) | A, 10, 3 | — |
+| YOLO-World-v2-x @1280 (peft) | 1280x1280 | — | 67.2 | 69.0 | — | 0.685 → 0.682 (-0.3) | A, 10, 3 | — |
+| DEIMv2-M (full) | 640x640 | 66.0 | 22.8 | 25.7 | 2.89x | 0.688 → 0.687 (-0.1) | A, 10, 3 | norm layers pinned to fp32 |
+| LLMDet-large @640 (peft_640_s0) | 360x640 | — | 85.5 | 87.1 | — | 0.682 → 0.672 (-1.0) | A, 10, 3 | — |
+| LLMDet-large (peft) | 750x1333 | 734.9 | 334.2 | 337.8 | 2.20x | 0.739 → 0.726 (-1.3) | A, all, 3 | — |
+| MM-Grounding-DINO-B @640 (peft_640_s0) | 360x640 | — | 39.6 | 40.3 | — | 0.567 → 0.566 (-0.1) | A, 10, 3 | — |
+| MM-Grounding-DINO-B (peft) | 800x1422 | 466.2 | 145.5 | 150.2 | 3.20x | 0.713 → 0.698 (-1.5) | A, all, 3 | — |
+| OWLv2-L/14 (full) | 1008x1008 | 1825.9 | 385.1 | 387.7 | 4.74x | 0.624 → 0.617 (-0.6) | A, all, 3 | cv2 pre-processing; the HF image processor PyTorch used takes about 420 ms on this host |
+| SAM 3 (full) | 1008x1008 | 1137.5 | 485.5 | 486.5 | 2.34x | 0.709 → 0.701 (-0.7) | A, all, 3 | — |
+| Florence-2-large (full) | 768x768 | 1298.1 | 654.8 | 721.3 | 1.98x | 0.672 → 0.672 (+0.0) | A, all, 3 | — |
+| PaliGemma 2 3B-448 (peft) | 448x448 | 9924.7 | 4078.5 | 4608.1 | 2.43x | 0.293 → 0.297 (+0.4) | B, all, 1 | fixed-shape decode and prefill profiles |
+| PaliGemma 2 3B-896 (peft_896) | 896x896 | 10539.4 | 11218.2 | 12019.6 | 0.94x | 0.446 → 0.448 (+0.2) | B, all, 1 | flexible-shape engine (the fixed-shape build returned NaN) |
+| Qwen3-VL 4B (full) | 1920x1088 | 74712.4 | 44708.6 | 49119.6 | 1.67x | 0.539 → 0.540 (+0.1) | A, all, 1 | flexible-shape engine (the fixed-shape build ran out of GPU memory) |
+| SmolVLM2-2.2B (peft) | SigLIP tiles | 21422.8 | 15925.5 | 17178.9 | 1.35x | 0.001 → 0.001 (-0.1) | B, all, 1 | accuracy is about zero under both runtimes |
+<!-- TABLE:ft_latency_e2e END -->
+
+- **Checks.** A row is timed only if its engine passed one: the val score against
+  PyTorch, or, for the closed-set baselines without a TensorRT val dump, boxes matching
+  ONNX Runtime's (same class, IoU > 0.9) on 20 val images. Six engines lose more than
+  0.5 pt on val: LLMDet-large (-1.3 native, -1.0 at 640), MM-Grounding-DINO native
+  (-1.5), SAM 3 (-0.7), YOLOE-26x @1280 (-0.7) and OWLv2 (-0.6).
+- **At 640** the closed-set detectors take 12-35 ms end to end against 5.7-7.9 ms of
+  published GPU compute, and their order changes: YOLO26m 12.2, YOLOX-M 13.4,
+  DAMO-YOLO-M 15.4, RF-DETR-M 20.1, DEIM-M 31.2, RT-DETRv2-M 35.0. End to end includes
+  each model's own pre- and post-processing implementation, which was not broken down,
+  so these differences are partly implementation.
+- **At high resolution**, against the YOLO26m @1280 engine (27.9 ms): YOLOE-26x
+  54.8 ms (2.0x), MM-Grounding-DINO 145 ms (5.2x), LLMDet-large 334 ms (12x), OWLv2
+  385 ms (14x), SAM 3 485 ms (17x). DEIM-M @1280 takes 81.5 ms and YOLOX-M 51.0 ms.
+- **Generative VLMs**: Florence-2 655 ms, PaliGemma 2 4.1 s at 448 and 11.2 s at 896,
+  SmolVLM2 15.9 s, Qwen3-VL 4B 44.7 s per frame. These are a Python greedy loop over
+  TensorRT engines, not an optimised LLM server (TensorRT-LLM no longer supports the
+  T4). PaliGemma 2 896 and Qwen3-VL use flexible-shape engines, because the fixed-shape
+  builds returned NaN and ran out of GPU memory respectively; the 896 engine is slower
+  than its PyTorch run. Qwen3-VL's val reference ran in vLLM bf16.
+- **Against PyTorch**, the ratio column mixes a runtime change with a host change.
+- **CPU setting.** Host A shows 32 CPUs under a 10.24-core container quota, and fast
+  rows left unpinned were throttled (DEIM-M `e1_lr2` 39.4 ms unpinned, 33.9 pinned). The
+  "10" rows ran under `taskset -c 0-9`. The "all" rows were not pinned; pinning moved
+  the two 640 grounding engines by under 2%.
+- **GPU compute differs between hosts.** On host A the 640 MM-Grounding-DINO and LLMDet
+  engines measure 28.4 and 80.7 ms of GPU compute, against 50.9 and 106.6 ms in the
+  table above, which comes from earlier hosts and builds. The cause was not isolated.
+- **DEIMv2's earlier TensorRT numbers were from unscored engines.** fp16 rebuilds of
+  the same exports score 0.217 (M) and 0.000 (L) on val against 0.688 and 0.705. M with
+  its normalization layers in fp32 scores 0.687 and replaces the old row (9.4 ms GPU
+  compute). No L engine passed, so DEIMv2-L has no TensorRT time.
+
 <!-- TABLE:ft_not_timed START -->
-- **Generative VLMs under TensorRT**: token-by-token generation needs TensorRT-LLM, not a TensorRT engine; VLMs are timed in PyTorch only.
-- **YOLO26m / DEIM-M end to end at 1280**: only GPU compute was timed for the retrained baselines.
+- **RTMDet-M end to end under TensorRT**: TensorRT 10.3 cannot build the published ONNX (its TopK asks for more than 3840 elements).
+- **DEIMv2-L under TensorRT**: no engine we built returns correct detections (val 0.000 in fp16 and with the backbone pinned to fp32), though ONNX Runtime scores 0.705 on the same export.
 <!-- TABLE:ft_not_timed END -->
 
 ### Native PyTorch fp16, end to end
@@ -865,11 +934,9 @@ same footing as the published detectors.
 | SmolVLM2-2.2B | peft | SigLIP tiles, pixel-shuffled | 21422.8 | p90 25776.1 | 0.000 |
 <!-- TABLE:ft_latency_pytorch END -->
 
-The PyTorch path includes host-side work the TensorRT numbers exclude. For the
-generative VLMs nearly all of the time is autoregressive decoding; they would need
-TensorRT-LLM, not a TensorRT engine. Qwen3-VL was timed on the first 20 test images in one
-pass (the full protocol ran over 2.7 h without finishing). OWLv2's time includes the HF
-image processor on the CPU.
+For the generative VLMs nearly all of the time is autoregressive decoding. Qwen3-VL was
+timed on the first 20 test images in one pass (the full protocol ran over 2.7 h without
+finishing). OWLv2's time includes the HF image processor on the CPU.
 
 PaliGemma 2 `peft_896` (the audit-fix arm, 896x896, 4096 image tokens) was timed with
 the same protocol, script and pins as the 448 arm: 10,539 ms median, p90 11,469 ms (two
@@ -894,8 +961,9 @@ only, and its test was predicted once.
 
 - **PaliGemma 2:** the 448 px squash makes the ball and jersey numbers a few pixels
   wide. The same LoRA recipe on the 896 px checkpoint gains about 15 points on both val
-  and test (0.278 → 0.432) at almost no latency cost: 10,539 ms median on the T4 against
-  9,925 ms at 448 (section 9).
+  and test (0.278 → 0.432). In PyTorch that cost little (10,539 ms median on the T4
+  against 9,925 ms at 448). Under TensorRT it costs much more (11,218 against 4,078 ms),
+  partly because only the 448 engine has fixed shapes (section 9).
 - **Qwen3-VL:** every round-1 arm froze the vision-to-language merger, which upstream
   fine-tuning trains and the PRD's recipe ("connector unfrozen") intended. Unfreezing it
   lifts the 8B LoRA from 0.548 to 0.570 and the 4B LoRA from 0.533 to 0.588. One seed
@@ -944,10 +1012,11 @@ section 10. No audit found a pipeline bug.
   1 point (clustered ties), so the 640 drop is resolution. Two of three MM-Grounding-DINO
   E6 seeds selected their last epoch, so it may be slightly under-trained. LLMDet full
   @640 has one seed and was not rerun with jitter.
-- **Latency gaps.** MM-Grounding-DINO's plugin
-  engine loses 2.0 pt val and its two timing runs differ by 12%; the plugin precision was
-  not isolated. LLMDet's fp16 engine loses 1.2 pt. The retrained baselines have GPU
-  compute only, no end-to-end TensorRT timing.
+- **Latency gaps.** RTMDet-M and DEIMv2-L have no end-to-end TensorRT time.
+  MM-Grounding-DINO's plugin engine loses val accuracy (-2.0 pt on the GPU-compute row,
+  -1.5 on the end-to-end rebuild) and the plugin precision was not isolated. LLMDet's fp16
+  engine loses over 1 pt. The end-to-end rows use two hosts and two CPU settings, the
+  slow rows one pass, and the VLMs a Python token loop.
 - **Matched recipe search.** 9 of 12 grid cells per model ran (seed 0, val only; 2 of
   YOLO26m's 9 are reused E1 arms), and the missing cells differ between the models; the
   longer-schedule variant was skipped for both, and lr ×4 is YOLOX-M's grid edge. The
@@ -962,7 +1031,9 @@ section 10. No audit found a pipeline bug.
 - **Post-audit test predictions** for PaliGemma 2 and Qwen3-VL (section 10).
 - **Spend.** The round-2 and follow-up spend comes from plan-doc approximations; several
   entries are known to miss failed boxes, and the OWLv2 TensorRT box has no recorded
-  cost. A reconciled vast.ai invoice total is not in the results.
+  cost. A reconciled vast.ai invoice total is not in the results. The end-to-end TensorRT timing run
+  spans all models, so it is not in the table below: about $3.5 on two T4 boxes, not
+  counting failed rentals.
 
 ## Cost
 
@@ -1312,6 +1383,7 @@ its `meta.json`.
   picked on val. PyTorch latency uses `torch.autocast` because a fully halved model
   breaks DINOv3's RoPE. The M ONNX was traced at batch 1 (batch 32 was OOM-killed);
   the L export freezes the RoPE to its 640 px value so TensorRT 10.3 can parse it. The
+  first TensorRT engines were timed without scoring their outputs (section 9). The
   M engine was timed while the L engine compiled on the CPU (GPU idle). No zero-shot
   row: DEIMv2 is a closed-set COCO detector.
 - **Florence-2-large.** The light arm also trains the vision-to-language connector.
