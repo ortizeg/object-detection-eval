@@ -288,6 +288,49 @@ class OrtCheck(BaseModel):
     ort_boxes_matched_iou90: int
 
 
+class StageEntry(BaseModel):
+    """One closed-set detector's per-stage TensorRT timing (Google T4 environment)."""
+
+    model_config = _LOOSE
+
+    key: str
+    label: str
+    input: str
+    vm: str
+    median_ms: float
+    p90_ms: float
+    pre_ms: float
+    engine_ms: float
+    post_ms: float
+    other_ms: float
+    runs_ms: list[float] = Field(default_factory=list)
+    stable_within_10pct: bool
+    check: OrtCheck | None = None
+    graft: bool = False
+    cv2_resize: bool = False
+
+
+class StageAnchor(BaseModel):
+    """The model timed on every VM first: its spread is the VM-to-VM noise floor."""
+
+    model_config = _LOOSE
+
+    key: str
+    median_ms_per_vm: dict[str, float]
+    spread_pct: float
+
+
+class StageSummary(BaseModel):
+    """The sibling repo's ``trt_e2e_gcp/summary.json``."""
+
+    model_config = _LOOSE
+
+    protocol: str
+    anchor: StageAnchor
+    cpus: dict[str, str]
+    rows: list[StageEntry]
+
+
 class E2EEntry(BaseModel):
     """One end-to-end TensorRT timing: PIL image in, merged5 boxes out."""
 
@@ -354,6 +397,7 @@ class FinetuneResults(BaseModel):
     audits: list[AuditEntry] = Field(default_factory=list)
     trt_latency: list[TrtEntry] = Field(default_factory=list)
     trt_e2e: list[E2EEntry] = Field(default_factory=list)
+    trt_stages: StageSummary | None = None
     not_timed: list[NotTimedEntry] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
 
@@ -1564,6 +1608,76 @@ def e2e_table(results: FinetuneResults) -> str:
             ]
         )
     return _table(header, body)
+
+
+def _stage_order(e: StageEntry, rows: list[StageEntry]) -> tuple[int, float, int]:
+    """Rows by input size, then by their stock row's total, a variant right after its stock."""
+    base = e.key.removesuffix("_nms").removesuffix("_cv2pre")
+    stock = next((r for r in rows if r.key == base), e)
+    side = int(e.input.split("x")[0])
+    return side, stock.median_ms, int(e.graft or e.cv2_resize)
+
+
+def stages_table(results: FinetuneResults) -> str:
+    """Per-stage end-to-end time of the closed-set detectors, variants beside their stock row."""
+    summary = results.trt_stages
+    if summary is None or not summary.rows:
+        return "_No stage breakdown recorded._"
+    header = [
+        "Model",
+        "Input",
+        "Pre-processing (ms)",
+        "Engine (ms)",
+        "Post-processing (ms)",
+        "Other (ms)",
+        "End to end, median (ms)",
+        "p90 (ms)",
+        "Boxes matching ONNX Runtime",
+        "VM, note",
+    ]
+    body = []
+    for e in sorted(summary.rows, key=lambda r: _stage_order(r, summary.rows)):
+        notes = [e.vm]
+        if e.graft:
+            notes.append("NMS on the GPU (EfficientNMS_TRT grafted into the engine)")
+        if e.cv2_resize:
+            notes.append("cv2.resize instead of PIL antialiased resize; accuracy not scored")
+        if not e.stable_within_10pct:
+            notes.append("the two runs differ by over 10%")
+        check = _EM_DASH
+        if e.check is not None:
+            check = f"{e.check.ort_boxes_matched_iou90}/{e.check.ort_boxes}"
+        body.append(
+            [
+                e.label,
+                e.input,
+                f"{e.pre_ms:.1f}",
+                f"{e.engine_ms:.1f}",
+                f"{e.post_ms:.1f}",
+                f"{e.other_ms:.1f}",
+                f"{e.median_ms:.1f}",
+                f"{e.p90_ms:.1f}",
+                check,
+                "; ".join(notes),
+            ]
+        )
+    return _table(header, body)
+
+
+def stages_note(results: FinetuneResults) -> str:
+    """The noise floor and environment of the stage table, from the summary itself."""
+    summary = results.trt_stages
+    if summary is None:
+        return "_No stage breakdown recorded._"
+    anchor = summary.anchor
+    times = sorted(anchor.median_ms_per_vm.values())
+    cpus = sorted(set(summary.cpus.values()))
+    return (
+        f"Environment: {summary.protocol}. CPU: {', '.join(cpus)}. The anchor row "
+        f"({anchor.key}) ran on all {len(times)} VMs first and ranges "
+        f"{times[0]:.1f}-{times[-1]:.1f} ms, a {anchor.spread_pct:.0f}% spread; rows on "
+        "different VMs that differ by less than that are not resolved."
+    )
 
 
 def trt_table(results: FinetuneResults) -> str:

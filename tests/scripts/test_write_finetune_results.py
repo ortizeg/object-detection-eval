@@ -310,6 +310,18 @@ def test_e2e_records_copy_the_summary_and_report_what_is_missing(tmp_path: Path)
     assert wfr.e2e_records(None, tmp_path, missing) == []
 
 
+def test_stage_records_copy_the_summary_and_report_a_missing_file(tmp_path: Path) -> None:
+    (tmp_path / "g.json").write_text(json.dumps({"rows": [{"key": "m"}], "anchor": {"key": "m"}}))
+    missing: list[str] = []
+    assert wfr.stage_records("g.json", tmp_path, missing) == {
+        "rows": [{"key": "m"}],
+        "anchor": {"key": "m"},
+    }
+    assert wfr.stage_records("none.json", tmp_path, missing) is None
+    assert missing == ["trt_stages: none.json"]
+    assert wfr.stage_records(None, tmp_path, missing) is None
+
+
 def test_copy_dump_plain_copy_ends_with_newline(tmp_path: Path) -> None:
     src = tmp_path / "src.json"
     src.write_bytes(b'{"a": []}')
