@@ -13,6 +13,7 @@ import json
 import sys
 import types
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -352,3 +353,47 @@ def test_matched_search_grid_is_identical_across_models() -> None:
     assert len(grids) == 2 and grids[0] == grids[1] and len(grids[0]) == 12
     for search in manifest.matched_search:
         assert sum(c.published for c in search.configs) == 1
+
+
+def _timing(median: float, **extra: Any) -> dict[str, Any]:
+    return {
+        "reported_median_ms": median,
+        "reported_p90_ms": median + 1,
+        "runs": [{"median_ms": median - 1}, {"median_ms": median}],
+        "stable_within_10pct": True,
+        "protocol": {"passes": 3, "images": 94},
+        "reported_stages": {"engine_gpu_median_ms": median * 0.8, "host_median_ms": median * 0.2},
+        **extra,
+    }
+
+
+def test_gcp_found_records_read_blocks_swap_broken_stages_and_never_time_a_rejected_row(
+    tmp_path: Path,
+) -> None:
+    g = tmp_path / "g"
+    g.mkdir()
+    (g / "a.json").write_text(json.dumps({"e2e": _timing(100.0)}))
+    (g / "b.json").write_text(json.dumps(_timing(200.0)))
+    (g / "b_fixed.json").write_text(
+        json.dumps(
+            {"images": 5, "reported_stages": {"engine_gpu_median_ms": 190.0, "host_median_ms": 8.0}}
+        )
+    )
+    (g / "v.json").write_text(json.dumps({"mAP_50_95": 0.5}))
+    specs = [
+        wfr.GcpFoundSpec(
+            key="a", label="A", input="1", latency="g/a.json", block=["e2e"], valid="g/v.json"
+        ),
+        wfr.GcpFoundSpec(
+            key="b", label="B", input="1", latency="g/b.json", stages="g/b_fixed.json"
+        ),
+        wfr.GcpFoundSpec(key="c", label="C", input="1", valid="g/v.json", rejected="bad engine"),
+        wfr.GcpFoundSpec(key="d", label="D", input="1", latency="g/none.json"),
+    ]
+    missing: list[str] = []
+    rows = {r["key"]: r for r in wfr.gcp_found_records(specs, tmp_path, missing)}
+    assert rows["a"]["trt_ms"] == 100.0 and rows["a"]["engine_gpu_ms"] == 80.0
+    assert rows["a"]["runs_ms"] == [99.0, 100.0] and rows["a"]["val_trt"] == 0.5
+    assert rows["b"]["engine_gpu_ms"] == 190.0 and "5-image" in rows["b"]["stage_source"]
+    assert rows["c"]["rejected"] == "bad engine" and "trt_ms" not in rows["c"]
+    assert "d" not in rows and missing == ["trt_gcp_found d: g/none.json"]

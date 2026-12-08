@@ -960,12 +960,79 @@ Environment: batch 1, PIL RGB in -> merged5 boxes out, conf 0.25, TensorRT 10.3 
   match column counts ONNX Runtime boxes it reproduces.
 - **RTMDet-M is timed for the first time**: 23.9 ms end to end, only through the
   GPU-NMS graft, because the published ONNX's TopK (K above 3840) cannot be built.
-- **Not covered.** The foundation detectors and the VLMs have no stage split yet; a
-  re-timing of them in this same Google environment is in progress.
+- **Not covered here.** The foundation detectors and the VLMs are in the next section,
+  with a two-way split instead of this three-way one.
+
+### The foundation rows in the same Google environment
+
+The 17 foundation and VLM rows were re-timed on dedicated Google T4 VMs with the same
+protocol and the same TensorRT 10.3 fp16 engines (one VM per row, n1-standard-8,
+us-central1). The split here is two-way: **engine on GPU** is TensorRT execution time
+measured with CUDA events, and **host** is everything else of the end-to-end time
+(pre- and post-processing, copies, tokenisation, the greedy loop, Python). It is *not*
+the pre / engine / post split of the table above (whose "engine" also includes the
+host-to-device copy), so the two tables must not share a column. The vast.ai column is
+the table further up, kept for comparison only: the two environments must not be mixed
+row by row.
+
+<!-- TABLE:ft_latency_gcp_found_note START -->
+17 rows, one dedicated Google T4 VM each (n1-standard-8, us-central1), TensorRT 10.3 fp16, batch 1, 94 test images, 1/3 pass(es) per run, second of two runs reported. Google / vast.ai ranges 0.81x-1.27x; 16 of 17 rows are slower on Google.
+<!-- TABLE:ft_latency_gcp_found_note END -->
+
+<!-- TABLE:ft_latency_gcp_found START -->
+| Model | Input | Google T4, median (ms) | p90 (ms) | Engine on GPU (ms) | Host (ms) | vast.ai TensorRT (ms) | Google / vast.ai | Val PyTorch → TRT on Google (Δ pt) | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| YOLOE-26x @640 (full) | 640x640 | 20.0 | 20.4 | 13.0 | 7.1 | 17.1 | 1.17x | 0.708 → 0.708 (-0.0) | — |
+| DEIMv2-M (full) | 640x640 | 27.8 | 28.3 | 10.5 | 17.3 | 22.8 | 1.22x | 0.688 → 0.686 (-0.2) | — |
+| YOLO26m @1280 (1280_s0) | 1280x1280 | 33.3 | 34.3 | 16.1 | 17.2 | 27.9 | 1.19x | 0.761 → 0.764 (+0.3) | — |
+| MM-Grounding-DINO-B @640 (peft_640_s0) | 360x640 | 44.8 | 45.5 | 27.8 | 16.9 | 39.6 | 1.13x | 0.567 → 0.564 (-0.3) | — |
+| YOLOE-26x @1280 (full) | 1280x1280 | 65.1 | 66.9 | 47.4 | 17.6 | 54.8 | 1.19x | 0.774 → 0.768 (-0.6) | **loses 0.6 pt against PyTorch** (vast.ai TRT -0.6) |
+| YOLO-World-v2-x @1280 (full) | 1280x1280 | 80.6 | 81.9 | 63.7 | 16.9 | 68.5 | 1.18x | 0.762 → 0.759 (-0.3) | — |
+| YOLO-World-v2-x @1280 (peft) | 1280x1280 | 80.8 | 82.0 | 64.2 | 16.6 | 67.2 | 1.20x | 0.685 → 0.683 (-0.2) | — |
+| LLMDet-large @640 (peft_640_s0) | 360x640 | 101.6 | 103.5 | 91.1 | 10.5 | 85.5 | 1.19x | 0.682 → 0.675 (-0.7) | **loses 0.7 pt against PyTorch** (vast.ai TRT -1.0) |
+| MM-Grounding-DINO-B (peft) | 800x1422 | 174.1 | 178.5 | 137.8 | 36.3 | 145.5 | 1.20x | 0.713 → 0.691 (-2.2) | **loses 2.2 pt against PyTorch** (vast.ai TRT -1.5) |
+| LLMDet-large (peft) | 750x1333 | 423.4 | 425.6 | 412.4 | 10.8 | 334.2 | 1.27x | 0.739 → 0.726 (-1.3) | **loses 1.3 pt against PyTorch** (vast.ai TRT -1.3) |
+| OWLv2-L/14 (full) | 1008x1008 | 454.8 | 459.8 | 405.2 | 49.2 | 385.1 | 1.18x | 0.624 → 0.616 (-0.7) | **loses 0.7 pt against PyTorch** (vast.ai TRT -0.6) |
+| SAM 3 (full) | 1008x1008 | 605.6 | 609.5 | 594.1 | 11.4 | 485.5 | 1.25x | 0.709 → 0.700 (-0.9) | **loses 0.9 pt against PyTorch** (vast.ai TRT -0.7) |
+| Florence-2-large (full) | 768x768 | 773.6 | 908.8 | 631.8 | 97.4 | 654.8 | 1.18x | 0.672 → 0.670 (-0.2) | GPU / host split from a 10-image re-measure with the fixed hook (trt_e2e_gcp_found/florence2/out/stages_fixed.json) |
+| PaliGemma 2 3B-448 (peft) | 448x448 | 4299.8 | 4867.4 | 4091.3 | 211.0 | 4078.5 | 1.05x | 0.293 → 0.298 (+0.5) | — |
+| PaliGemma 2 3B-896 (peft_896) | 896x896 | 9049.7 | 9571.6 | 8804.5 | 245.0 | 11218.2 | 0.81x | 0.446 → 0.449 (+0.2) | — |
+| SmolVLM2-2.2B (peft) | SigLIP tiles | 17122.7 | 17297.9 | 16266.5 | 841.9 | 15925.5 | 1.08x | 0.001 → 0.000 (-0.1) | — |
+| Qwen3-VL 4B (full) | 1920x1088 | 47942.4 | 53620.1 | 48124.4 | 778.5 | 44708.6 | 1.07x | 0.539 → 0.541 (+0.2) | GPU / host split from a 5-image re-measure with the fixed hook (trt_e2e_gcp_found/qwen3vl/stages_fixed.json) |
+| PaliGemma 2 3B-896 (peft_896), fixed-shape engine | 896x896 | — | — | — | — | — | — | 0.446 → 0.036 (-41.0) | **rejected: fixed-shape engine failed its val check; its latency is not quoted** |
+<!-- TABLE:ft_latency_gcp_found END -->
+
+- **The big models are GPU-bound; the small ones are not.** TensorRT execution is
+  95-98% of the engine-plus-host time for SAM 3, LLMDet-large native, PaliGemma 2 (448 and
+  896), SmolVLM2 and Qwen3-VL. At the other end, DEIMv2-M and YOLO26m @1280 spend 17 ms
+  of 28 and 33 ms outside the engine, MM-Grounding-DINO @640 17 of 45, and OWLv2 49 ms
+  of 455 ms (cv2 pre-processing; the same engine with the HF image processor takes
+  850.6 ms, 440 ms of it on the host, in `trt_e2e_gcp_found/owlv2/e2e_fp16.json`).
+- **Florence-2 is mostly GPU time too** (632 of 729 ms in the re-measure), not mostly
+  host as its first latency run suggested: that run's split came from a hook that did not
+  bracket kernels on the default stream (the hook has since been fixed). Florence-2 and
+  Qwen3-VL therefore take their split from a short re-measure (10 and 5 images, one pass),
+  so their engine and host columns do not add up to the full run's median.
+- **Google is slower than vast.ai on 16 of the 17 rows**, by 1.05-1.27x. The Google T4
+  was seen at a lower SM clock under its 70 W power cap; the cause was not confirmed. The
+  exception is PaliGemma 2 896 (0.81x): its flexible-shape engine was rebuilt on Google
+  with its own shape limits (the vast.ai build's limits were not saved), so the two 896
+  numbers are not the same engine.
+- **The five YOLO-family rows' engine-on-GPU time is below their separately measured GPU
+  compute** (YOLO26m @1280 16.1 ms against 22.4 ms in `trt.json`; the others 10-22%
+  lower). The cause is unexplained, so read their engine / host split as approximate.
+- **Accuracy.** Six rows lose more than 0.5 pt of val mAP against PyTorch: MM-Grounding-DINO
+  native (-2.2 pt, against -1.5 on vast.ai; variance between engine builds is suspected,
+  not tested), LLMDet-large native (-1.3), SAM 3 (-0.9), LLMDet @640 (-0.7), OWLv2 (-0.7)
+  and YOLOE-26x @1280 (-0.6). SmolVLM2 scores about zero under every runtime, so its row
+  says nothing about accuracy loss.
+- **A rejected engine.** The fixed-shape PaliGemma 2 896 text engine, the one the setup
+  script builds by default, scored val 0.036 against 0.446 in PyTorch, so its latency
+  (not quoted here) is discarded; the flexible-shape engine above scores 0.449.
 
 <!-- TABLE:ft_not_timed START -->
 - **RTMDet-M end to end under TensorRT from the published ONNX**: TensorRT 10.3 cannot build it (its TopK asks for more than 3840 elements); it is timed only with the EfficientNMS graft, in the stage table.
-- **A stage breakdown (pre-processing / engine / post-processing) of the foundation detectors and VLMs**: only the closed-set detectors have one; re-timing the rest in the same Google environment is in progress.
+- **A three-way stage breakdown (pre-processing / engine / post-processing) of the foundation detectors and VLMs**: they have the two-way engine-on-GPU / host split only; the closed-set detectors have the three-way one.
 - **DEIMv2-L under TensorRT**: no engine we built returns correct detections (val 0.000 in fp16 and with the backbone pinned to fp32), though ONNX Runtime scores 0.705 on the same export.
 <!-- TABLE:ft_not_timed END -->
 

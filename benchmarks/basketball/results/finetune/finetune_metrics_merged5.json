@@ -10877,14 +10877,364 @@
       }
     ]
   },
+  "trt_gcp_found": [
+    {
+      "key": "yoloe_full_640",
+      "label": "YOLOE-26x @640 (full)",
+      "input": "640x640",
+      "val_trt": 0.7081896662712097,
+      "val_source": "trt_e2e_gcp_found/yoloe_full_640/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 20.047878500008665,
+      "trt_p90_ms": 20.403543999691465,
+      "runs_ms": [
+        20.08789599994998,
+        20.047878500008665
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 12.953167915344238,
+      "host_ms": 7.086461426999449,
+      "source": "trt_e2e_gcp_found/yoloe_full_640/trt.json"
+    },
+    {
+      "key": "yoloe_full",
+      "label": "YOLOE-26x @1280 (full)",
+      "input": "1280x1280",
+      "val_trt": 0.7678551077842712,
+      "val_source": "trt_e2e_gcp_found/yoloe_full/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 65.10445699996126,
+      "trt_p90_ms": 66.92963499972393,
+      "runs_ms": [
+        64.97281700012536,
+        65.10445699996126
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 47.44919967651367,
+      "host_ms": 17.630913749846513,
+      "source": "trt_e2e_gcp_found/yoloe_full/trt.json"
+    },
+    {
+      "key": "yoloworld_full_nms",
+      "label": "YOLO-World-v2-x @1280 (full)",
+      "input": "1280x1280",
+      "val_trt": 0.7594733834266663,
+      "val_source": "trt_e2e_gcp_found/yoloworld_full_nms/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 80.58813599973291,
+      "trt_p90_ms": 81.88917999996193,
+      "runs_ms": [
+        79.98531949988319,
+        80.58813599973291
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 63.67043113708496,
+      "host_ms": 16.9262164974607,
+      "source": "trt_e2e_gcp_found/yoloworld_full_nms/trt.json"
+    },
+    {
+      "key": "yoloworld_peft_nms",
+      "label": "YOLO-World-v2-x @1280 (peft)",
+      "input": "1280x1280",
+      "val_trt": 0.6832486391067505,
+      "val_source": "trt_e2e_gcp_found/yoloworld_peft_nms/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 80.79381049992662,
+      "trt_p90_ms": 82.04767200004426,
+      "runs_ms": [
+        79.16390550008146,
+        80.79381049992662
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 64.1578254699707,
+      "host_ms": 16.565861307975865,
+      "source": "trt_e2e_gcp_found/yoloworld_peft_nms/trt.json"
+    },
+    {
+      "key": "yolo26m_1280_s0",
+      "label": "YOLO26m @1280 (1280_s0)",
+      "input": "1280x1280",
+      "val_trt": 0.76356041431427,
+      "val_source": "trt_e2e_gcp_found/yolo26m_1280_s0/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 33.29217500049708,
+      "trt_p90_ms": 34.28918499957945,
+      "runs_ms": [
+        33.08910849955282,
+        33.29217500049708
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 16.07044792175293,
+      "host_ms": 17.1615084525547,
+      "source": "trt_e2e_gcp_found/yolo26m_1280_s0/trt.json"
+    },
+    {
+      "key": "deimv2_m",
+      "label": "DEIMv2-M (full)",
+      "input": "640x640",
+      "val_trt": 0.6862916350364685,
+      "val_source": "trt_e2e_gcp_found/deimv2_m/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 27.8025994998643,
+      "trt_p90_ms": 28.315787000792625,
+      "runs_ms": [
+        28.34517049996066,
+        27.8025994998643
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 10.516480445861816,
+      "host_ms": 17.286730827872816,
+      "source": "trt_e2e_gcp_found/deimv2_m/deimv2_m_e2e.json"
+    },
+    {
+      "key": "llmdet_640",
+      "label": "LLMDet-large @640 (peft_640_s0)",
+      "input": "360x640",
+      "val_trt": 0.6750055551528931,
+      "val_source": "trt_e2e_gcp_found/llmdet_640/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 101.61276700023336,
+      "trt_p90_ms": 103.49888100017779,
+      "runs_ms": [
+        108.86195749981198,
+        101.61276700023336
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 91.14579391479492,
+      "host_ms": 10.494775106259112,
+      "source": "trt_e2e_gcp_found/llmdet_640/e2e.json"
+    },
+    {
+      "key": "llmdet_native",
+      "label": "LLMDet-large (peft)",
+      "input": "750x1333",
+      "val_trt": 0.7259273529052734,
+      "val_source": "trt_e2e_gcp_found/llmdet_native/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 423.36867349990825,
+      "trt_p90_ms": 425.56717700017543,
+      "runs_ms": [
+        417.86694099982924,
+        423.36867349990825
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 412.4342956542969,
+      "host_ms": 10.786125950186033,
+      "source": "trt_e2e_gcp_found/llmdet_native/e2e.json"
+    },
+    {
+      "key": "mmgd_640",
+      "label": "MM-Grounding-DINO-B @640 (peft_640_s0)",
+      "input": "360x640",
+      "val_trt": 0.5642765760421753,
+      "val_source": "trt_e2e_gcp_found/mmgd_640/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 44.7963079998317,
+      "trt_p90_ms": 45.50461900021219,
+      "runs_ms": [
+        44.26895599999625,
+        44.7963079998317
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 27.833264350891113,
+      "host_ms": 16.91930054487875,
+      "source": "trt_e2e_gcp_found/mmgd_640/e2e.json"
+    },
+    {
+      "key": "mmgd_native",
+      "label": "MM-Grounding-DINO-B (peft)",
+      "input": "800x1422",
+      "val_trt": 0.6914592981338501,
+      "val_source": "trt_e2e_gcp_found/mmgd_native/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 174.05268699985754,
+      "trt_p90_ms": 178.4739070001251,
+      "runs_ms": [
+        179.34286500008056,
+        174.05268699985754
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 137.7739486694336,
+      "host_ms": 36.25445659519755,
+      "source": "trt_e2e_gcp_found/mmgd_native/e2e.json"
+    },
+    {
+      "key": "owlv2",
+      "label": "OWLv2-L/14 (full)",
+      "input": "1008x1008",
+      "val_trt": 0.6164913177490234,
+      "val_source": "trt_e2e_gcp_found/owlv2/valid_cv2pre_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 454.79191000003993,
+      "trt_p90_ms": 459.7729789998084,
+      "runs_ms": [
+        457.47313799984113,
+        454.79191000003993
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 405.1993103027344,
+      "host_ms": 49.163223442486924,
+      "source": "trt_e2e_gcp_found/owlv2/e2e_fp16.json"
+    },
+    {
+      "key": "sam3",
+      "label": "SAM 3 (full)",
+      "input": "1008x1008",
+      "val_trt": 0.6998080015182495,
+      "val_source": "trt_e2e_gcp_found/sam3/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 605.5989235001107,
+      "trt_p90_ms": 609.4916430001831,
+      "runs_ms": [
+        604.2785959998582,
+        605.5989235001107
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 594.1423950195312,
+      "host_ms": 11.387221271339513,
+      "source": "trt_e2e_gcp_found/sam3/trt_fp16.json"
+    },
+    {
+      "key": "florence2",
+      "label": "Florence-2-large (full)",
+      "input": "768x768",
+      "val_trt": 0.6696680188179016,
+      "val_source": "trt_e2e_gcp_found/florence2/valid_metrics.json",
+      "stage_source": "a 10-image re-measure with the fixed hook (trt_e2e_gcp_found/florence2/out/stages_fixed.json)",
+      "trt_ms": 773.5650269999041,
+      "trt_p90_ms": 908.7952250001763,
+      "runs_ms": [
+        780.4667100000415,
+        773.5650269999041
+      ],
+      "passes": 3,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 631.8356668949127,
+      "host_ms": 97.36554160755361,
+      "source": "trt_e2e_gcp_found/florence2/out/latency_trt_t4.json"
+    },
+    {
+      "key": "paligemma2_448",
+      "label": "PaliGemma 2 3B-448 (peft)",
+      "input": "448x448",
+      "val_trt": 0.29789796471595764,
+      "val_source": "trt_e2e_gcp_found/paligemma2_448/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 4299.799828499999,
+      "trt_p90_ms": 4867.4016000004485,
+      "runs_ms": [
+        4304.608653500509,
+        4299.799828499999
+      ],
+      "passes": 1,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 4091.305000305176,
+      "host_ms": 210.9705931927674,
+      "source": "trt_e2e_gcp_found/paligemma2_448/out/latency_trt_t4.json"
+    },
+    {
+      "key": "paligemma2_896",
+      "label": "PaliGemma 2 3B-896 (peft_896)",
+      "input": "896x896",
+      "val_trt": 0.4486497938632965,
+      "val_source": "trt_e2e_gcp_found/paligemma2_896/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 9049.705090000316,
+      "trt_p90_ms": 9571.604726999794,
+      "runs_ms": [
+        9048.16552200009,
+        9049.705090000316
+      ],
+      "passes": 1,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 8804.530490875244,
+      "host_ms": 245.03832727418194,
+      "source": "trt_e2e_gcp_found/paligemma2_896/out/latency_trt_t4.json"
+    },
+    {
+      "key": "smolvlm2",
+      "label": "SmolVLM2-2.2B (peft)",
+      "input": "SigLIP tiles",
+      "val_trt": 0.0004642960266210139,
+      "val_source": "trt_e2e_gcp_found/smolvlm2/valid_metrics.json",
+      "stage_source": "the latency run",
+      "trt_ms": 17122.740130500006,
+      "trt_p90_ms": 17297.930810999787,
+      "runs_ms": [
+        17125.535623499673,
+        17122.740130500006
+      ],
+      "passes": 1,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 16266.50286102295,
+      "host_ms": 841.8726476409211,
+      "source": "trt_e2e_gcp_found/smolvlm2/out/latency_trt_t4.json"
+    },
+    {
+      "key": "qwen3vl",
+      "label": "Qwen3-VL 4B (full)",
+      "input": "1920x1088",
+      "val_trt": 0.5409945249557495,
+      "val_source": "trt_e2e_gcp_found/qwen3vl/valid_trt_metrics.json",
+      "stage_source": "a 5-image re-measure with the fixed hook (trt_e2e_gcp_found/qwen3vl/stages_fixed.json)",
+      "trt_ms": 47942.44007350062,
+      "trt_p90_ms": 53620.06711899994,
+      "runs_ms": [
+        48170.52691799995,
+        47942.44007350062
+      ],
+      "passes": 1,
+      "images": 94,
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 48124.37017440796,
+      "host_ms": 778.5206475909217,
+      "source": "trt_e2e_gcp_found/qwen3vl/latency_trt_t4.json"
+    },
+    {
+      "key": "paligemma2_896_fixedshape",
+      "label": "PaliGemma 2 3B-896 (peft_896), fixed-shape engine",
+      "input": "896x896",
+      "val_trt": 0.03605335205793381,
+      "val_source": "trt_e2e_gcp_found/paligemma2_896_fixedshape_FAILED/valid_metrics.json",
+      "rejected": "fixed-shape engine failed its val check; its latency is not quoted"
+    }
+  ],
   "not_timed": [
     {
       "what": "RTMDet-M end to end under TensorRT from the published ONNX",
       "why": "TensorRT 10.3 cannot build it (its TopK asks for more than 3840 elements); it is timed only with the EfficientNMS graft, in the stage table"
     },
     {
-      "what": "A stage breakdown (pre-processing / engine / post-processing) of the foundation detectors and VLMs",
-      "why": "only the closed-set detectors have one; re-timing the rest in the same Google environment is in progress"
+      "what": "A three-way stage breakdown (pre-processing / engine / post-processing) of the foundation detectors and VLMs",
+      "why": "they have the two-way engine-on-GPU / host split only; the closed-set detectors have the three-way one"
     },
     {
       "what": "DEIMv2-L under TensorRT",

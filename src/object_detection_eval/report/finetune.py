@@ -331,6 +331,33 @@ class StageSummary(BaseModel):
     rows: list[StageEntry]
 
 
+class GcpFoundEntry(BaseModel):
+    """One foundation / VLM row re-timed on a Google T4: timing, two-way stage split, val score.
+
+    ``engine_gpu_ms`` is TensorRT execution time (CUDA events) and ``host_ms`` is everything
+    else of the end-to-end time; this is not the closed-set detectors' pre / engine / post split.
+    A ``rejected`` row failed its val check and carries only the score, never a latency.
+    """
+
+    model_config = _LOOSE
+
+    key: str
+    label: str
+    input: str
+    trt_ms: float | None = None
+    trt_p90_ms: float | None = None
+    runs_ms: list[float] = Field(default_factory=list)
+    passes: int | None = None
+    images: int | None = None
+    stable_within_10pct: bool = True
+    engine_gpu_ms: float | None = None
+    host_ms: float | None = None
+    stage_source: str = ""
+    val_trt: float | None = None
+    rejected: str | None = None
+    note: str = ""
+
+
 class E2EEntry(BaseModel):
     """One end-to-end TensorRT timing: PIL image in, merged5 boxes out."""
 
@@ -398,6 +425,7 @@ class FinetuneResults(BaseModel):
     trt_latency: list[TrtEntry] = Field(default_factory=list)
     trt_e2e: list[E2EEntry] = Field(default_factory=list)
     trt_stages: StageSummary | None = None
+    trt_gcp_found: list[GcpFoundEntry] = Field(default_factory=list)
     not_timed: list[NotTimedEntry] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
 
@@ -1662,6 +1690,103 @@ def stages_table(results: FinetuneResults) -> str:
             ]
         )
     return _table(header, body)
+
+
+#: A val loss larger than this against PyTorch is flagged (the study's accuracy bar).
+_VAL_LOSS_FLAG_PT = 0.5
+
+
+def _gcp_found_vast(results: FinetuneResults, key: str) -> E2EEntry | None:
+    base = key.removesuffix("_fixedshape")
+    return next((e for e in results.trt_e2e if e.key == base), None)
+
+
+def gcp_found_table(results: FinetuneResults) -> str:
+    """The foundation / VLM rows in the Google environment, beside the vast.ai TensorRT time."""
+    rows = results.trt_gcp_found
+    if not rows:
+        return "_No Google T4 timing of the foundation rows recorded._"
+    header = [
+        "Model",
+        "Input",
+        "Google T4, median (ms)",
+        "p90 (ms)",
+        "Engine on GPU (ms)",
+        "Host (ms)",
+        "vast.ai TensorRT (ms)",
+        "Google / vast.ai",
+        "Val PyTorch → TRT on Google (Δ pt)",
+        "Note",
+    ]
+    body = []
+    ordered = sorted(rows, key=lambda r: (r.rejected is not None, r.trt_ms or 0.0))
+    for e in ordered:
+        vast = _gcp_found_vast(results, e.key)
+        notes: list[str] = []
+        pytorch = None if vast is None else vast.val_pytorch
+        val = _val_delta(pytorch, e.val_trt)
+        if pytorch is not None and e.val_trt is not None:
+            delta = 100 * (e.val_trt - pytorch)
+            if delta < -_VAL_LOSS_FLAG_PT:
+                vast_delta = (
+                    ""
+                    if vast is None or vast.val_trt is None
+                    else f" (vast.ai TRT {100 * (vast.val_trt - pytorch):+.1f})"
+                )
+                notes.append(f"**loses {-delta:.1f} pt against PyTorch**{vast_delta}")
+        if e.rejected is not None:
+            body.append([e.label, e.input, *([_EM_DASH] * 6), val, f"**rejected: {e.rejected}**"])
+            continue
+        if e.trt_ms is None or e.trt_p90_ms is None:
+            continue
+        vast_ms = _EM_DASH if vast is None else f"{vast.trt_ms:.1f}"
+        ratio = _EM_DASH if vast is None else f"{e.trt_ms / vast.trt_ms:.2f}x"
+        if not e.stable_within_10pct:
+            notes.append(
+                "runs differ by over 10% (" + " / ".join(f"{m:.1f}" for m in e.runs_ms) + ")"
+            )
+        if e.stage_source and e.stage_source != "the latency run":
+            notes.append(f"GPU / host split from {e.stage_source}")
+        if e.note:
+            notes.append(e.note)
+        body.append(
+            [
+                e.label,
+                e.input,
+                f"{e.trt_ms:.1f}",
+                f"{e.trt_p90_ms:.1f}",
+                _EM_DASH if e.engine_gpu_ms is None else f"{e.engine_gpu_ms:.1f}",
+                _EM_DASH if e.host_ms is None else f"{e.host_ms:.1f}",
+                vast_ms,
+                ratio,
+                val,
+                "; ".join(notes) or _EM_DASH,
+            ]
+        )
+    return _table(header, body)
+
+
+def gcp_found_note(results: FinetuneResults) -> str:
+    """The protocol and the Google / vast.ai spread of the table above, from its own rows."""
+    timed = [e for e in results.trt_gcp_found if e.trt_ms is not None]
+    if not timed:
+        return "_No Google T4 timing of the foundation rows recorded._"
+    pairs = [
+        (e, v)
+        for e in timed
+        if (v := _gcp_found_vast(results, e.key)) is not None and e.trt_ms is not None
+    ]
+    ratios = sorted(e.trt_ms / v.trt_ms for e, v in pairs if e.trt_ms is not None)
+    passes = sorted({e.passes for e in timed if e.passes is not None})
+    images = sorted({e.images for e in timed if e.images is not None})
+    slower = sum(r > 1.0 for r in ratios)
+    return (
+        f"{len(timed)} rows, one dedicated Google T4 VM each (n1-standard-8, us-central1), "
+        f"TensorRT 10.3 fp16, batch 1, {'/'.join(map(str, images))} test images, "
+        f"{'/'.join(map(str, passes))} pass(es) per run, second of two runs reported. "
+        f"Google / vast.ai ranges {ratios[0]:.2f}x-{ratios[-1]:.2f}x; "
+        f"{slower} of {len(ratios)} rows are slower on Google."
+    )
 
 
 def stages_note(results: FinetuneResults) -> str:

@@ -11,6 +11,7 @@ from object_detection_eval.report.finetune import (
     E2EEntry,
     FinetuneBootstrap,
     FinetuneResults,
+    GcpFoundEntry,
     ParityEntry,
     StageSummary,
     audits_table,
@@ -19,6 +20,8 @@ from object_detection_eval.report.finetune import (
     e2e_table,
     entry_table,
     fixes_table,
+    gcp_found_note,
+    gcp_found_table,
     ladder_table,
     matched_search_summary,
     matched_search_table,
@@ -546,3 +549,70 @@ def test_configured_but_untimed_engine_reads_pending() -> None:
     results = results.model_copy(update={"trt_latency": [*results.trt_latency, untimed]})
     table = entry_table(results, _boot(), "headline")
     assert "| pending |" in table.splitlines()[4]
+
+
+def _gcp(key: str, ms: float | None, val: float | None, **extra: Any) -> dict[str, Any]:
+    row: dict[str, Any] = {"key": key, "label": key.upper(), "input": "640x640", "val_trt": val}
+    if ms is not None:
+        row.update(
+            trt_ms=ms,
+            trt_p90_ms=ms + 1,
+            runs_ms=[ms, ms],
+            passes=3,
+            images=94,
+            stable_within_10pct=True,
+            engine_gpu_ms=ms * 0.9,
+            host_ms=ms * 0.1,
+            stage_source="the latency run",
+        )
+    return row | extra
+
+
+def _vast(key: str, ms: float, val_pt: float, val_trt: float) -> dict[str, Any]:
+    return {
+        "key": key,
+        "label": key,
+        "input": "640x640",
+        "host": "A",
+        "cpus": "10",
+        "passes": 3,
+        "images": 94,
+        "trt_ms": ms,
+        "trt_p90_ms": ms + 1,
+        "runs_ms": [ms, ms],
+        "stable_within_10pct": True,
+        "val_pytorch": val_pt,
+        "val_trt": val_trt,
+    }
+
+
+def test_gcp_found_table_flags_losses_and_never_quotes_a_rejected_engine() -> None:
+    results = _results().model_copy(
+        update={
+            "trt_e2e": [
+                E2EEntry.model_validate(_vast("m_a", 100.0, 0.700, 0.690)),
+                E2EEntry.model_validate(_vast("m_b", 200.0, 0.500, 0.499)),
+                E2EEntry.model_validate(_vast("m_c", 10.0, 0.400, 0.400)),
+            ],
+            "trt_gcp_found": [
+                GcpFoundEntry.model_validate(r)
+                for r in [
+                    _gcp("m_b", 180.0, 0.499, stage_source="a 5-image re-measure"),
+                    _gcp("m_a", 120.0, 0.680),
+                    _gcp("m_c_fixedshape", None, 0.036, rejected="failed its val check"),
+                ]
+            ],
+        }
+    )
+    table = gcp_found_table(results)
+    names = [line.split("|")[1].strip() for line in table.splitlines()[2:]]
+    assert names == ["M_A", "M_B", "M_C_FIXEDSHAPE"]  # fastest first, the rejected row last
+    assert "1.20x" in table and "0.90x" in table
+    assert "**loses 2.0 pt against PyTorch** (vast.ai TRT -1.0)" in table
+    assert "GPU / host split from a 5-image re-measure" in table
+    assert "rejected: failed its val check" in table
+    assert table.count("loses") == 1  # -0.1 pt on M_B is inside the bar
+    note = gcp_found_note(results)
+    assert "2 rows" in note and "0.90x-1.20x" in note and "1 of 2 rows are slower" in note
+    assert gcp_found_table(_results()).startswith("_No Google T4")
+    assert gcp_found_note(_results()).startswith("_No Google T4")
