@@ -12,6 +12,7 @@ from object_detection_eval.report.finetune import (
     FinetuneBootstrap,
     FinetuneResults,
     ParityEntry,
+    StageSummary,
     audits_table,
     budget_table,
     clip_table,
@@ -26,6 +27,8 @@ from object_detection_eval.report.finetune import (
     render_scaling_png,
     resolve_entry,
     scaling_table,
+    stages_note,
+    stages_table,
     sweep_table,
     taxonomy_table,
     trt_for,
@@ -372,6 +375,56 @@ def test_e2e_table_shows_ratio_check_and_unstable_runs() -> None:
     assert "431/433 boxes, 20 images" in table
     assert "runs differ by over 10% (120.0 / 100.0)" in table
     assert e2e_table(_results()).startswith("_No end-to-end")
+
+
+def _stage(key: str, label: str, size: str, total: float, **extra: Any) -> dict[str, Any]:
+    return {
+        "key": key,
+        "label": label,
+        "input": size,
+        "vm": "vm0",
+        "median_ms": total,
+        "p90_ms": total + 1,
+        "pre_ms": 3.0,
+        "engine_ms": 8.0,
+        "post_ms": 2.0,
+        "other_ms": 3.0,
+        "stable_within_10pct": True,
+        "check": {"images": 20, "ort_boxes": 435, "ort_boxes_matched_iou90": 433},
+        **extra,
+    }
+
+
+def test_stages_table_orders_variants_after_their_stock_row_and_labels_them() -> None:
+    rows = [
+        _stage("a_1280", "A", "1280x1280", 90.0),
+        _stage("b_640_cv2pre", "B cv2", "640x640", 20.0, cv2_resize=True, check=None),
+        _stage("c_640", "C", "640x640", 15.0),
+        _stage("b_640", "B", "640x640", 40.0),
+        _stage("c_640_nms", "C nms", "640x640", 14.0, graft=True, stable_within_10pct=False),
+    ]
+    summary = StageSummary.model_validate(
+        {
+            "protocol": "T4, GCP",
+            "anchor": {
+                "key": "c_640",
+                "median_ms_per_vm": {"vm0": 14.0, "vm1": 16.0},
+                "spread_pct": 14.3,
+            },
+            "cpus": {"vm0": "Xeon 2.3GHz", "vm1": "Xeon 2.3GHz"},
+            "rows": rows,
+        }
+    )
+    results = _results().model_copy(update={"trt_stages": summary})
+    table = stages_table(results)
+    order = [line.split("|")[1].strip() for line in table.splitlines()[2:]]
+    assert order == ["C", "C nms", "B", "B cv2", "A"]
+    assert "433/435" in table and "NMS on the GPU" in table
+    assert "accuracy not scored" in table and "differ by over 10%" in table
+    note = stages_note(results)
+    assert "14.0-16.0 ms" in note and "14% spread" in note and "Xeon 2.3GHz" in note
+    assert stages_table(_results()).startswith("_No stage")
+    assert stages_note(_results()).startswith("_No stage")
 
 
 def test_fixes_and_audits_tables() -> None:

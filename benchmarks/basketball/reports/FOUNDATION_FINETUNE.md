@@ -882,8 +882,9 @@ same footing as the published detectors.
 - **At 640** the closed-set detectors take 12-35 ms end to end against 5.7-7.9 ms of
   published GPU compute, and their order changes: YOLO26m 12.2, YOLOX-M 13.4,
   DAMO-YOLO-M 15.4, RF-DETR-M 20.1, DEIM-M 31.2, RT-DETRv2-M 35.0. End to end includes
-  each model's own pre- and post-processing implementation, which was not broken down,
-  so these differences are partly implementation.
+  each model's own pre- and post-processing implementation, so these differences are
+  partly implementation; the stage breakdown below separates them for the closed-set
+  detectors.
 - **At high resolution**, against the YOLO26m @1280 engine (27.9 ms): YOLOE-26x
   54.8 ms (2.0x), MM-Grounding-DINO 145 ms (5.2x), LLMDet-large 334 ms (12x), OWLv2
   385 ms (14x), SAM 3 485 ms (17x). DEIM-M @1280 takes 81.5 ms and YOLOX-M 51.0 ms.
@@ -906,8 +907,65 @@ same footing as the published detectors.
   its normalization layers in fp32 scores 0.687 and replaces the old row (9.4 ms GPU
   compute). No L engine passed, so DEIMv2-L has no TensorRT time.
 
+### Where the time goes: pre-processing, engine, post-processing
+
+The end-to-end rows above mix three costs. For the closed-set detectors they are split
+below: pre-processing (resize, letterbox, normalise), the engine (host-to-device copy,
+TensorRT execution, copy back) and post-processing (decode, NMS, boxes in original
+pixels); "other" is the RGB-to-BGR conversion and Python glue. Same protocol as above
+(batch 1, 94 test images, conf 0.25, second of two runs), same TensorRT 10.3 fp16
+engines, but on Google Cloud VMs, so **these times are not comparable to the vast.ai
+rows of the table above**: every row here is from one environment, and the YOLO26m @640
+anchor reads 15.6 ms here against 12.2 ms there.
+
+![Stage breakdown of the closed-set detectors](finetune_trt_stages.png)
+
+<!-- TABLE:ft_latency_stages_note START -->
+Environment: batch 1, PIL RGB in -> merged5 boxes out, conf 0.25, TensorRT 10.3 fp16, Tesla T4, GCP n1-standard-8 (dedicated, on demand); second run reported; stage times are means over the reported run's images. CPU: Intel(R) Xeon(R) CPU @ 2.30GHz. The anchor row (yolo26m_640_pub) ran on all 6 VMs first and ranges 14.6-16.3 ms, a 12% spread; rows on different VMs that differ by less than that are not resolved.
+<!-- TABLE:ft_latency_stages_note END -->
+
+<!-- TABLE:ft_latency_stages START -->
+| Model | Input | Pre-processing (ms) | Engine (ms) | Post-processing (ms) | Other (ms) | End to end, median (ms) | p90 (ms) | Boxes matching ONNX Runtime | VM, note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| YOLO26m | 640 | 3.4 | 8.2 | 0.6 | 3.4 | 15.6 | 16.1 | 433/433 | mean of 6 VMs |
+| YOLOX-M | 640 | 2.4 | 8.7 | 2.1 | 3.5 | 16.6 | 17.4 | 435/435 | vm2 |
+| YOLOX-M, GPU NMS | 640 | 2.6 | 8.4 | 0.6 | 4.3 | 15.9 | 16.4 | 435/435 | vm7; NMS on the GPU (EfficientNMS_TRT grafted into the engine) |
+| DAMO-YOLO-M | 640 | 2.4 | 8.5 | 2.8 | 3.0 | 16.7 | 17.6 | 615/618 | vm0 |
+| DAMO-YOLO-M, GPU NMS | 640 | 2.3 | 8.8 | 0.9 | 2.7 | 14.6 | 15.0 | 612/618 | vm5; NMS on the GPU (EfficientNMS_TRT grafted into the engine) |
+| RTMDet-M, GPU NMS | 640 | 8.0 | 11.3 | 0.9 | 3.9 | 23.9 | 24.8 | 625/630 | vm0; NMS on the GPU (EfficientNMS_TRT grafted into the engine) |
+| RF-DETR-M | 640 | 9.2 | 12.9 | 1.5 | 4.0 | 27.6 | 28.4 | 440/446 | vm5 |
+| DEIM-M | 640 | 21.5 | 14.8 | 0.6 | 3.9 | 40.7 | 41.8 | 438/452 | vm7 |
+| DEIM-M, cv2 resize | 640 | 3.9 | 10.0 | 0.7 | 4.9 | 19.4 | 20.0 | 372/452 | vm1; cv2.resize instead of PIL antialiased resize; accuracy not scored |
+| DEIM-M (e1_lr2) | 640 | 21.2 | 15.0 | 0.6 | 4.4 | 41.2 | 42.2 | 444/455 | vm6 |
+| RT-DETRv2-M | 640 | 24.1 | 17.2 | 0.8 | 5.0 | 47.2 | 47.7 | 627/657 | vm1 |
+| RT-DETRv2-M, cv2 resize | 640 | 2.7 | 9.1 | 0.8 | 3.4 | 15.9 | 16.4 | 480/657 | vm2; cv2.resize instead of PIL antialiased resize; accuracy not scored |
+| YOLOX-M | 1280 | 17.9 | 28.5 | 3.3 | 6.3 | 56.1 | 57.0 | 421/421 | vm0 |
+| YOLOX-M, GPU NMS | 1280 | 17.5 | 28.6 | 0.7 | 4.7 | 51.4 | 52.5 | 421/421 | vm2; NMS on the GPU (EfficientNMS_TRT grafted into the engine) |
+| DEIM-M | 1280 | 51.1 | 40.0 | 0.6 | 5.4 | 97.1 | 99.5 | 415/428 | vm1 |
+| DEIM-M, cv2 resize | 1280 | 18.2 | 28.1 | 0.6 | 4.7 | 51.6 | 52.6 | 411/428 | vm6; cv2.resize instead of PIL antialiased resize; accuracy not scored |
+<!-- TABLE:ft_latency_stages END -->
+
+- **DEIM-M and RT-DETRv2-M spend about half their time in PIL's antialiased resize.**
+  At 640 pre-processing is 21.5 ms of DEIM-M's 40.7 ms and 24.1 ms of RT-DETRv2-M's
+  47.2 ms; at 1280 it is 51.1 of DEIM-M's 97.1 ms. Swapping in `cv2.resize` takes them
+  to 19.4 ms, 15.9 ms and 51.6 ms, level with the YOLO family at 640. That changes the
+  input, so these rows are a timing bound only: their ONNX Runtime box match falls (DEIM-M
+  372 of 452, RT-DETRv2-M 480 of 657) and their accuracy was not scored.
+- **GPU NMS saves little.** Grafting EfficientNMS into YOLOX-M and DAMO-YOLO-M cuts
+  post-processing by 1.5-2.6 ms (2.1 to 0.6, 2.8 to 0.9, 3.3 to 0.7). End-to-end medians
+  fall by 0.7 ms (YOLOX-M @640), 2.1 ms (DAMO-YOLO-M) and 4.7 ms (YOLOX-M @1280), the
+  first two inside the VM-to-VM spread. At 1280
+  YOLOX-M is dominated by pre-processing (17.9 ms) and the engine (28.5 ms), not NMS. The
+  plugin keeps a few more boxes than numpy NMS (DAMO-YOLO-M 632 against 618), and the
+  match column counts ONNX Runtime boxes it reproduces.
+- **RTMDet-M is timed for the first time**: 23.9 ms end to end, only through the
+  GPU-NMS graft, because the published ONNX's TopK (K above 3840) cannot be built.
+- **Not covered.** The foundation detectors and the VLMs have no stage split yet; a
+  re-timing of them in this same Google environment is in progress.
+
 <!-- TABLE:ft_not_timed START -->
-- **RTMDet-M end to end under TensorRT**: TensorRT 10.3 cannot build the published ONNX (its TopK asks for more than 3840 elements).
+- **RTMDet-M end to end under TensorRT from the published ONNX**: TensorRT 10.3 cannot build it (its TopK asks for more than 3840 elements); it is timed only with the EfficientNMS graft, in the stage table.
+- **A stage breakdown (pre-processing / engine / post-processing) of the foundation detectors and VLMs**: only the closed-set detectors have one; re-timing the rest in the same Google environment is in progress.
 - **DEIMv2-L under TensorRT**: no engine we built returns correct detections (val 0.000 in fp16 and with the backbone pinned to fp32), though ONNX Runtime scores 0.705 on the same export.
 <!-- TABLE:ft_not_timed END -->
 
@@ -1012,7 +1070,8 @@ section 10. No audit found a pipeline bug.
   1 point (clustered ties), so the 640 drop is resolution. Two of three MM-Grounding-DINO
   E6 seeds selected their last epoch, so it may be slightly under-trained. LLMDet full
   @640 has one seed and was not rerun with jitter.
-- **Latency gaps.** RTMDet-M and DEIMv2-L have no end-to-end TensorRT time.
+- **Latency gaps.** RTMDet-M has an end-to-end time only with the GPU-NMS graft (stage
+  table); DEIMv2-L has none. The foundation detectors and VLMs have no stage split yet.
   MM-Grounding-DINO's plugin engine loses val accuracy (-2.0 pt on the GPU-compute row,
   -1.5 on the end-to-end rebuild) and the plugin precision was not isolated. LLMDet's fp16
   engine loses over 1 pt. The end-to-end rows use two hosts and two CPU settings, the
@@ -1423,6 +1482,7 @@ pixi run finetune-report
 # = write_finetune_results.py   rescore dumps, read meta / latency / audits / TRT
 #   run_finetune_bootstrap.py   clip-clustered (+ image-level, round 1) bootstraps
 #   plot_finetune_scaling.py    finetune_data_scaling.png
+#   (finetune_trt_stages.png is copied from the sibling repo, results/trt_e2e_gcp/stages.png)
 #   generate_report.py --write --report foundation_finetune
 pixi run python scripts/generate_report.py --check   # fails if a table drifted
 ```

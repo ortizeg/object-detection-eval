@@ -264,6 +264,7 @@ class StudyManifest(_Frozen):
     audits: list[AuditSpec] = Field(default_factory=list)
     trt: list[TrtSpec] = Field(default_factory=list)
     trt_e2e: str | None = None
+    trt_stages: str | None = None
     not_timed: list[NotTimed] = Field(default_factory=list)
 
 
@@ -675,6 +676,17 @@ def e2e_records(file: str | None, results: Path, missing: list[str]) -> list[dic
     return list(data["rows"])
 
 
+def stage_records(file: str | None, results: Path, missing: list[str]) -> dict[str, Any] | None:
+    """The sibling repo's per-stage (pre / engine / post) summary, as it wrote it."""
+    if file is None:
+        return None
+    path = results / file
+    if not path.is_file():
+        missing.append(f"trt_stages: {file}")
+        return None
+    return dict(_read_json(path))
+
+
 def trt_records(
     specs: list[TrtSpec], results: Path, published: Mapping[str, float], missing: list[str]
 ) -> list[dict[str, Any]]:
@@ -1083,6 +1095,7 @@ def build_results(
         "audits": audit_records(manifest.audits, results, missing),
         "trt_latency": trt_records(manifest.trt, results, published, missing),
         "trt_e2e": e2e_records(manifest.trt_e2e, results, missing),
+        "trt_stages": stage_records(manifest.trt_stages, results, missing),
         "not_timed": [n.model_dump() for n in manifest.not_timed],
         "missing": missing,
     }

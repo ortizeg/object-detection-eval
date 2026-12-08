@@ -914,7 +914,12 @@ trt:
 # by common/collect_trt_e2e.py.
 trt_e2e: trt_e2e/summary.json
 
+# Per-stage (pre-processing / engine / post-processing) timing of the closed-set detectors
+# on six Google T4 VMs, as collected by common/collect_gcp_stages.py.
+trt_stages: trt_e2e_gcp/summary.json
+
 # Timings this study does not have, listed in the report so their absence is explicit.
 not_timed:
-  - {what: "RTMDet-M end to end under TensorRT", why: "TensorRT 10.3 cannot build the published ONNX (its TopK asks for more than 3840 elements)"}
+  - {what: "RTMDet-M end to end under TensorRT from the published ONNX", why: "TensorRT 10.3 cannot build it (its TopK asks for more than 3840 elements); it is timed only with the EfficientNMS graft, in the stage table"}
+  - {what: "A stage breakdown (pre-processing / engine / post-processing) of the foundation detectors and VLMs", why: "only the closed-set detectors have one; re-timing the rest in the same Google environment is in progress"}
   - {what: "DEIMv2-L under TensorRT", why: "no engine we built returns correct detections (val 0.000 in fp16 and with the backbone pinned to fp32), though ONNX Runtime scores 0.705 on the same export"}
