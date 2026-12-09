@@ -397,3 +397,43 @@ def test_gcp_found_records_read_blocks_swap_broken_stages_and_never_time_a_rejec
     assert rows["b"]["engine_gpu_ms"] == 190.0 and "5-image" in rows["b"]["stage_source"]
     assert rows["c"]["rejected"] == "bad engine" and "trt_ms" not in rows["c"]
     assert "d" not in rows and missing == ["trt_gcp_found d: g/none.json"]
+
+
+def test_stage_gpu_records_read_the_split_and_report_a_missing_file(tmp_path: Path) -> None:
+    d = tmp_path / "o"
+    d.mkdir()
+    (d / "a.json").write_text(json.dumps(_timing(90.0)))
+    specs = [wfr.StageGpuSpec(key="a", file="o/a.json"), wfr.StageGpuSpec(key="b", file="o/b.json")]
+    missing: list[str] = []
+    rows = wfr.stage_gpu_records(specs, tmp_path, missing)
+    assert [r["key"] for r in rows] == ["a"]
+    assert rows[0]["median_ms"] == 90.0 and rows[0]["engine_gpu_ms"] == 72.0
+    assert rows[0]["host_ms"] == 18.0 and rows[0]["runs_ms"] == [89.0, 90.0]
+    assert missing == ["trt_stages_gpu b: o/b.json"]
+
+
+def test_gcp_found_records_read_the_compute_and_the_variant_block(tmp_path: Path) -> None:
+    g = tmp_path / "g"
+    g.mkdir()
+    (g / "t.json").write_text(
+        json.dumps(
+            {
+                "e2e": _timing(100.0),
+                "gpu_compute_real_input": {"reported_median_ms": 70.0},
+                "hf": _timing(200.0),
+            }
+        )
+    )
+    spec = wfr.GcpFoundSpec(
+        key="t",
+        label="T",
+        input="1",
+        latency="g/t.json",
+        block=["e2e"],
+        gpu_compute=["gpu_compute_real_input", "reported_median_ms"],
+        variant=["hf"],
+        variant_label="HF",
+    )
+    row = wfr.gcp_found_records([spec], tmp_path, [])[0]
+    assert row["gpu_compute_ms"] == 70.0 and row["variant_label"] == "HF"
+    assert row["variant_ms"] == 200.0 and row["variant_host_ms"] == 40.0

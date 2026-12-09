@@ -10877,6 +10877,86 @@
       }
     ]
   },
+  "trt_stages_gpu": [
+    {
+      "key": "yolo26m_640_pub",
+      "median_ms": 14.531210499967528,
+      "p90_ms": 15.361454000071717,
+      "runs_ms": [
+        14.118602499991084,
+        14.531210499967528
+      ],
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 5.321183919906616,
+      "host_ms": 9.232337351187653,
+      "source": "trt_e2e_gcp_det_split/out/yolo26m_640_pub.json"
+    },
+    {
+      "key": "deimm_640_e1_lr2",
+      "median_ms": 39.98619300000428,
+      "p90_ms": 40.984365999975125,
+      "runs_ms": [
+        39.87830200003373,
+        39.98619300000428
+      ],
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 12.058703899383545,
+      "host_ms": 27.928508834300374,
+      "source": "trt_e2e_gcp_det_split/out/deimm_640_e1_lr2.json"
+    },
+    {
+      "key": "deimm_1280_s0",
+      "median_ms": 90.10487400007605,
+      "p90_ms": 91.96921700004168,
+      "runs_ms": [
+        90.09242450008514,
+        90.10487400007605
+      ],
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 28.613727569580078,
+      "host_ms": 61.72491325211104,
+      "source": "trt_e2e_gcp_det_split/out/deimm_1280_s0.json"
+    },
+    {
+      "key": "deimm_1280_s0_cv2pre",
+      "median_ms": 52.446586499854675,
+      "p90_ms": 53.590580999980375,
+      "runs_ms": [
+        52.04704250013492,
+        52.446586499854675
+      ],
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 18.321407318115234,
+      "host_ms": 34.050169592462225,
+      "source": "trt_e2e_gcp_det_split/out/deimm_1280_s0_cv2pre.json"
+    },
+    {
+      "key": "yoloxm_1280_e1_s0",
+      "median_ms": 55.01269249998586,
+      "p90_ms": 56.23768000009477,
+      "runs_ms": [
+        54.83147600000393,
+        55.01269249998586
+      ],
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 18.28438377380371,
+      "host_ms": 36.674049363189624,
+      "source": "trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0.json"
+    },
+    {
+      "key": "yoloxm_1280_e1_s0_nms",
+      "median_ms": 51.63419799987423,
+      "p90_ms": 52.66195099966353,
+      "runs_ms": [
+        51.57489999987774,
+        51.63419799987423
+      ],
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 18.150304794311523,
+      "host_ms": 33.43229695239279,
+      "source": "trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0_nms.json"
+    }
+  ],
   "trt_gcp_found": [
     {
       "key": "yoloe_full_640",
@@ -10896,7 +10976,8 @@
       "stable_within_10pct": true,
       "engine_gpu_ms": 12.953167915344238,
       "host_ms": 7.086461426999449,
-      "source": "trt_e2e_gcp_found/yoloe_full_640/trt.json"
+      "source": "trt_e2e_gcp_found/yoloe_full_640/trt.json",
+      "gpu_compute_ms": 14.71625566482544
     },
     {
       "key": "yoloe_full",
@@ -10916,7 +10997,8 @@
       "stable_within_10pct": true,
       "engine_gpu_ms": 47.44919967651367,
       "host_ms": 17.630913749846513,
-      "source": "trt_e2e_gcp_found/yoloe_full/trt.json"
+      "source": "trt_e2e_gcp_found/yoloe_full/trt.json",
+      "gpu_compute_ms": 60.68347358703613
     },
     {
       "key": "yoloworld_full_nms",
@@ -10936,7 +11018,8 @@
       "stable_within_10pct": true,
       "engine_gpu_ms": 63.67043113708496,
       "host_ms": 16.9262164974607,
-      "source": "trt_e2e_gcp_found/yoloworld_full_nms/trt.json"
+      "source": "trt_e2e_gcp_found/yoloworld_full_nms/trt.json",
+      "gpu_compute_ms": 72.14457702636719
     },
     {
       "key": "yoloworld_peft_nms",
@@ -10956,7 +11039,8 @@
       "stable_within_10pct": true,
       "engine_gpu_ms": 64.1578254699707,
       "host_ms": 16.565861307975865,
-      "source": "trt_e2e_gcp_found/yoloworld_peft_nms/trt.json"
+      "source": "trt_e2e_gcp_found/yoloworld_peft_nms/trt.json",
+      "gpu_compute_ms": 71.36435317993164
     },
     {
       "key": "yolo26m_1280_s0",
@@ -10976,7 +11060,8 @@
       "stable_within_10pct": true,
       "engine_gpu_ms": 16.07044792175293,
       "host_ms": 17.1615084525547,
-      "source": "trt_e2e_gcp_found/yolo26m_1280_s0/trt.json"
+      "source": "trt_e2e_gcp_found/yolo26m_1280_s0/trt.json",
+      "gpu_compute_ms": 22.417792320251465
     },
     {
       "key": "deimv2_m",
@@ -11096,7 +11181,11 @@
       "stable_within_10pct": true,
       "engine_gpu_ms": 405.1993103027344,
       "host_ms": 49.163223442486924,
-      "source": "trt_e2e_gcp_found/owlv2/e2e_fp16.json"
+      "source": "trt_e2e_gcp_found/owlv2/e2e_fp16.json",
+      "variant_label": "the HF image processor",
+      "variant_ms": 850.5997310001021,
+      "variant_gpu_ms": 409.4714660644531,
+      "variant_host_ms": 440.2933192824148
     },
     {
       "key": "sam3",

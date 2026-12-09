@@ -13,6 +13,7 @@ from object_detection_eval.report.finetune import (
     FinetuneResults,
     GcpFoundEntry,
     ParityEntry,
+    StageGpuEntry,
     StageSummary,
     audits_table,
     budget_table,
@@ -20,8 +21,10 @@ from object_detection_eval.report.finetune import (
     e2e_table,
     entry_table,
     fixes_table,
+    gcp_found_compute_finding,
     gcp_found_note,
     gcp_found_table,
+    gcp_found_variant_finding,
     ladder_table,
     matched_search_summary,
     matched_search_table,
@@ -30,6 +33,8 @@ from object_detection_eval.report.finetune import (
     render_scaling_png,
     resolve_entry,
     scaling_table,
+    stages_gpu_note,
+    stages_gpu_table,
     stages_note,
     stages_table,
     sweep_table,
@@ -616,3 +621,91 @@ def test_gcp_found_table_flags_losses_and_never_quotes_a_rejected_engine() -> No
     assert "2 rows" in note and "0.90x-1.20x" in note and "1 of 2 rows are slower" in note
     assert gcp_found_table(_results()).startswith("_No Google T4")
     assert gcp_found_note(_results()).startswith("_No Google T4")
+
+
+def _gpu(key: str, median: float, **extra: Any) -> dict[str, Any]:
+    return {
+        "key": key,
+        "median_ms": median,
+        "p90_ms": median + 1,
+        "runs_ms": [median, median],
+        "stable_within_10pct": True,
+        "engine_gpu_ms": median * 0.3,
+        "host_ms": median * 0.7,
+        **extra,
+    }
+
+
+def test_stages_gpu_table_sets_the_second_run_beside_the_six_vm_run_and_counts_the_rest() -> None:
+    rows = [
+        _stage("a_1280", "A", "1280x1280", 100.0),
+        _stage("a_1280_nms", "A nms", "1280x1280", 50.0, graft=True),
+        _stage("c_640", "C", "640x640", 15.0),
+        _stage("old_640", "Old", "640x640", 30.0),
+    ]
+    summary = StageSummary.model_validate(
+        {
+            "protocol": "T4, GCP",
+            "anchor": {"key": "c_640", "median_ms_per_vm": {"vm0": 14.0}, "spread_pct": 12.0},
+            "cpus": {"vm0": "Xeon"},
+            "rows": rows,
+        }
+    )
+    results = _results().model_copy(
+        update={
+            "trt_stages": summary,
+            "trt_stages_gpu": [
+                StageGpuEntry.model_validate(_gpu("a_1280", 90.0)),
+                StageGpuEntry.model_validate(_gpu("a_1280_nms", 55.0, stable_within_10pct=False)),
+                StageGpuEntry.model_validate(_gpu("c_640", 14.5)),
+            ],
+        }
+    )
+    table = stages_gpu_table(results)
+    lines = table.splitlines()[2:]
+    assert [ln.split("|")[1].strip() for ln in lines] == ["A", "A nms", "C"]
+    assert "| 90.0 |" in lines[0] and "| 100.0 |" in lines[0] and "0.90x" in lines[0]
+    assert "27.0" in lines[0] and "63.0" in lines[0]  # engine on GPU / host of the new run
+    assert "NMS on the GPU" in lines[1] and "runs differ by over 10%" in lines[1]
+    assert "noise-floor anchor" in lines[2]
+    note = stages_gpu_note(results)
+    assert "3 rows" in note and "the other 1 rows" in note
+    assert "0.90x-1.10x" in note and "12% VM-to-VM spread" in note
+    assert "not interchangeable" in note
+    assert stages_gpu_table(_results()).startswith("_No GPU / host split")
+    assert stages_gpu_note(_results()).startswith("_No GPU / host split")
+
+
+def test_gcp_found_findings_are_generated_from_the_rows() -> None:
+    results = _results().model_copy(
+        update={
+            "trt_gcp_found": [
+                GcpFoundEntry.model_validate(
+                    _gcp("y", 33.0, 0.7, engine_gpu_ms=16.0, gpu_compute_ms=22.0)
+                ),
+                GcpFoundEntry.model_validate(
+                    _gcp("z", 20.0, 0.7, engine_gpu_ms=11.0, gpu_compute_ms=12.0)
+                ),
+                GcpFoundEntry.model_validate(
+                    _gcp(
+                        "o",
+                        455.0,
+                        0.7,
+                        host_ms=49.0,
+                        variant_label="the HF image processor",
+                        variant_ms=850.0,
+                        variant_host_ms=440.0,
+                    )
+                ),
+            ]
+        }
+    )
+    compute = gcp_found_compute_finding(results)
+    assert "The 2 YOLO-family rows" in compute
+    assert "Y 16.0 ms against 22.0 ms (27% lower)" in compute
+    assert "8-27% lower in all" in compute
+    variant = gcp_found_variant_finding(results)
+    assert "O: 49.0 ms of 455.0 ms" in variant and "850.0 ms, 440.0 ms of it on the host" in variant
+    assert "the HF image processor" in variant
+    assert gcp_found_compute_finding(_results()) == ""
+    assert gcp_found_variant_finding(_results()) == ""

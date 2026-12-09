@@ -917,26 +917,34 @@ trt_e2e: trt_e2e/summary.json
 # Per-stage (pre-processing / engine / post-processing) timing of the closed-set detectors
 # on six Google T4 VMs, as collected by common/collect_gcp_stages.py.
 trt_stages: trt_e2e_gcp/summary.json
-# Hook: a re-run of the closed-set detectors with the GPU-execution hook (the two-way engine_gpu /
-# host split the foundation rows use) would land as a second summary; add a `trt_stages_gpu:` key
-# here and a matching slot, rather than mixing it into the three-way columns above.
+# A second run of the new-post closed-set rows on one Google T4 VM with the GPU-execution hook (the
+# two-way engine_gpu / host split the foundation rows use), kept in its own table rather than
+# mixed into the three-way columns above. `key` is the row's key in the six-VM summary; `file` is
+# the det_e2e.py output in the sibling repo's results/ (the old published-640 rows were not rerun).
+trt_stages_gpu:
+  - {key: yolo26m_640_pub, file: trt_e2e_gcp_det_split/out/yolo26m_640_pub.json}
+  - {key: deimm_640_e1_lr2, file: trt_e2e_gcp_det_split/out/deimm_640_e1_lr2.json}
+  - {key: deimm_1280_s0, file: trt_e2e_gcp_det_split/out/deimm_1280_s0.json}
+  - {key: deimm_1280_s0_cv2pre, file: trt_e2e_gcp_det_split/out/deimm_1280_s0_cv2pre.json}
+  - {key: yoloxm_1280_e1_s0, file: trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0.json}
+  - {key: yoloxm_1280_e1_s0_nms, file: trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0_nms.json}
 
 # The foundation and VLM rows re-timed on dedicated Google T4s (n1-standard-8, us-central1), one
 # environment. Paths are under the sibling repo's results/. engine_gpu / host is the two-way split
 # of common/trt_stages.py; `stages` names a re-measure file where the latency run's own split used
 # the broken hook (Florence-2, Qwen3-VL).
 trt_gcp_found:
-  - {key: yoloe_full_640, label: "YOLOE-26x @640 (full)", input: "640x640", latency: trt_e2e_gcp_found/yoloe_full_640/trt.json, block: ["e2e"], valid: trt_e2e_gcp_found/yoloe_full_640/valid_metrics.json}
-  - {key: yoloe_full, label: "YOLOE-26x @1280 (full)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloe_full/trt.json, block: ["e2e"], valid: trt_e2e_gcp_found/yoloe_full/valid_metrics.json}
-  - {key: yoloworld_full_nms, label: "YOLO-World-v2-x @1280 (full)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloworld_full_nms/trt.json, block: ["e2e"], valid: trt_e2e_gcp_found/yoloworld_full_nms/valid_metrics.json}
-  - {key: yoloworld_peft_nms, label: "YOLO-World-v2-x @1280 (peft)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloworld_peft_nms/trt.json, block: ["e2e"], valid: trt_e2e_gcp_found/yoloworld_peft_nms/valid_metrics.json}
-  - {key: yolo26m_1280_s0, label: "YOLO26m @1280 (1280_s0)", input: "1280x1280", latency: trt_e2e_gcp_found/yolo26m_1280_s0/trt.json, block: ["e2e"], valid: trt_e2e_gcp_found/yolo26m_1280_s0/valid_metrics.json}
+  - {key: yoloe_full_640, label: "YOLOE-26x @640 (full)", input: "640x640", latency: trt_e2e_gcp_found/yoloe_full_640/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloe_full_640/valid_metrics.json}
+  - {key: yoloe_full, label: "YOLOE-26x @1280 (full)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloe_full/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloe_full/valid_metrics.json}
+  - {key: yoloworld_full_nms, label: "YOLO-World-v2-x @1280 (full)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloworld_full_nms/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloworld_full_nms/valid_metrics.json}
+  - {key: yoloworld_peft_nms, label: "YOLO-World-v2-x @1280 (peft)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloworld_peft_nms/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloworld_peft_nms/valid_metrics.json}
+  - {key: yolo26m_1280_s0, label: "YOLO26m @1280 (1280_s0)", input: "1280x1280", latency: trt_e2e_gcp_found/yolo26m_1280_s0/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yolo26m_1280_s0/valid_metrics.json}
   - {key: deimv2_m, label: "DEIMv2-M (full)", input: "640x640", latency: trt_e2e_gcp_found/deimv2_m/deimv2_m_e2e.json, valid: trt_e2e_gcp_found/deimv2_m/valid_metrics.json}
   - {key: llmdet_640, label: "LLMDet-large @640 (peft_640_s0)", input: "360x640", latency: trt_e2e_gcp_found/llmdet_640/e2e.json, valid: trt_e2e_gcp_found/llmdet_640/valid_metrics.json}
   - {key: llmdet_native, label: "LLMDet-large (peft)", input: "750x1333", latency: trt_e2e_gcp_found/llmdet_native/e2e.json, valid: trt_e2e_gcp_found/llmdet_native/valid_metrics.json}
   - {key: mmgd_640, label: "MM-Grounding-DINO-B @640 (peft_640_s0)", input: "360x640", latency: trt_e2e_gcp_found/mmgd_640/e2e.json, valid: trt_e2e_gcp_found/mmgd_640/valid_metrics.json}
   - {key: mmgd_native, label: "MM-Grounding-DINO-B (peft)", input: "800x1422", latency: trt_e2e_gcp_found/mmgd_native/e2e.json, valid: trt_e2e_gcp_found/mmgd_native/valid_metrics.json}
-  - {key: owlv2, label: "OWLv2-L/14 (full)", input: "1008x1008", latency: trt_e2e_gcp_found/owlv2/e2e_fp16.json, block: ["cv2pre"], valid: trt_e2e_gcp_found/owlv2/valid_cv2pre_metrics.json}
+  - {key: owlv2, label: "OWLv2-L/14 (full)", input: "1008x1008", latency: trt_e2e_gcp_found/owlv2/e2e_fp16.json, block: ["cv2pre"], variant: [hfpre], variant_label: "the HF image processor", valid: trt_e2e_gcp_found/owlv2/valid_cv2pre_metrics.json}
   - {key: sam3, label: "SAM 3 (full)", input: "1008x1008", latency: trt_e2e_gcp_found/sam3/trt_fp16.json, block: ["e2e"], valid: trt_e2e_gcp_found/sam3/valid_metrics.json}
   - {key: florence2, label: "Florence-2-large (full)", input: "768x768", latency: trt_e2e_gcp_found/florence2/out/latency_trt_t4.json, stages: trt_e2e_gcp_found/florence2/out/stages_fixed.json, valid: trt_e2e_gcp_found/florence2/valid_metrics.json}
   - {key: paligemma2_448, label: "PaliGemma 2 3B-448 (peft)", input: "448x448", latency: trt_e2e_gcp_found/paligemma2_448/out/latency_trt_t4.json, valid: trt_e2e_gcp_found/paligemma2_448/valid_metrics.json}

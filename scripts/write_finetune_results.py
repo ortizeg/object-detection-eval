@@ -243,9 +243,23 @@ class GcpFoundSpec(_Frozen):
     latency: str | None = None
     block: list[str] = []
     stages: str | None = None
+    gpu_compute: list[str] | None = None
+    variant: list[str] | None = None
+    variant_label: str | None = None
     valid: str | None = None
     rejected: str | None = None
     note: str | None = None
+
+
+class StageGpuSpec(_Frozen):
+    """A closed-set detector row re-timed on one Google T4 VM with the GPU-execution hook.
+
+    ``key`` is the row's key in the six-VM summary; ``file`` is the timing JSON under the
+    sibling repo's ``results/`` (``det_e2e.py`` output, carrying ``reported_stages``).
+    """
+
+    key: str
+    file: str
 
 
 class TrtSpec(_Frozen):
@@ -285,6 +299,7 @@ class StudyManifest(_Frozen):
     trt: list[TrtSpec] = Field(default_factory=list)
     trt_e2e: str | None = None
     trt_stages: str | None = None
+    trt_stages_gpu: list[StageGpuSpec] = Field(default_factory=list)
     trt_gcp_found: list[GcpFoundSpec] = Field(default_factory=list)
     not_timed: list[NotTimed] = Field(default_factory=list)
 
@@ -708,6 +723,33 @@ def stage_records(file: str | None, results: Path, missing: list[str]) -> dict[s
     return dict(_read_json(path))
 
 
+def stage_gpu_records(
+    specs: list[StageGpuSpec], results: Path, missing: list[str]
+) -> list[dict[str, Any]]:
+    """Each re-timed detector row's median and its engine-on-GPU / host split, from its file."""
+    out: list[dict[str, Any]] = []
+    for spec in specs:
+        path = results / spec.file
+        if not path.is_file():
+            missing.append(f"trt_stages_gpu {spec.key}: {spec.file}")
+            continue
+        block = _read_json(path)
+        stages = block["reported_stages"]
+        out.append(
+            {
+                "key": spec.key,
+                "median_ms": float(block["reported_median_ms"]),
+                "p90_ms": float(block["reported_p90_ms"]),
+                "runs_ms": [float(r["median_ms"]) for r in block["runs"]],
+                "stable_within_10pct": bool(block["stable_within_10pct"]),
+                "engine_gpu_ms": float(stages["engine_gpu_median_ms"]),
+                "host_ms": float(stages["host_median_ms"]),
+                "source": spec.file,
+            }
+        )
+    return out
+
+
 def _walk(node: Any, keys: list[str]) -> Any:
     for k in keys:
         node = node[k]
@@ -762,6 +804,16 @@ def gcp_found_records(
                 "source": spec.latency,
             }
         )
+        whole = _read_json(results / spec.latency)
+        if spec.gpu_compute is not None:
+            row["gpu_compute_ms"] = float(_walk(whole, spec.gpu_compute))
+        if spec.variant is not None:
+            alt = _walk(whole, spec.variant)
+            alt_stages = alt["reported_stages"]
+            row["variant_label"] = spec.variant_label or "/".join(spec.variant)
+            row["variant_ms"] = float(alt["reported_median_ms"])
+            row["variant_gpu_ms"] = float(alt_stages["engine_gpu_median_ms"])
+            row["variant_host_ms"] = float(alt_stages["host_median_ms"])
         if ok:
             out.append(row)
     return out
@@ -1176,6 +1228,7 @@ def build_results(
         "trt_latency": trt_records(manifest.trt, results, published, missing),
         "trt_e2e": e2e_records(manifest.trt_e2e, results, missing),
         "trt_stages": stage_records(manifest.trt_stages, results, missing),
+        "trt_stages_gpu": stage_gpu_records(manifest.trt_stages_gpu, results, missing),
         "trt_gcp_found": gcp_found_records(manifest.trt_gcp_found, results, missing),
         "not_timed": [n.model_dump() for n in manifest.not_timed],
         "missing": missing,

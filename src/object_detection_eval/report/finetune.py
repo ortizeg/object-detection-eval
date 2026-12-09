@@ -331,6 +331,26 @@ class StageSummary(BaseModel):
     rows: list[StageEntry]
 
 
+class StageGpuEntry(BaseModel):
+    """A closed-set detector row re-timed on one Google T4 VM with the GPU-execution hook.
+
+    ``engine_gpu_ms`` is TensorRT execution only (CUDA events) and ``host_ms`` the rest of the
+    end-to-end time, the two-way split the foundation rows use. ``key`` matches a ``StageEntry``
+    of the six-VM run, which carries the three-way split and the earlier median.
+    """
+
+    model_config = _LOOSE
+
+    key: str
+    median_ms: float
+    p90_ms: float
+    runs_ms: list[float] = Field(default_factory=list)
+    stable_within_10pct: bool = True
+    engine_gpu_ms: float
+    host_ms: float
+    source: str = ""
+
+
 class GcpFoundEntry(BaseModel):
     """One foundation / VLM row re-timed on a Google T4: timing, two-way stage split, val score.
 
@@ -353,6 +373,11 @@ class GcpFoundEntry(BaseModel):
     engine_gpu_ms: float | None = None
     host_ms: float | None = None
     stage_source: str = ""
+    gpu_compute_ms: float | None = None
+    variant_label: str = ""
+    variant_ms: float | None = None
+    variant_gpu_ms: float | None = None
+    variant_host_ms: float | None = None
     val_trt: float | None = None
     rejected: str | None = None
     note: str = ""
@@ -425,6 +450,7 @@ class FinetuneResults(BaseModel):
     trt_latency: list[TrtEntry] = Field(default_factory=list)
     trt_e2e: list[E2EEntry] = Field(default_factory=list)
     trt_stages: StageSummary | None = None
+    trt_stages_gpu: list[StageGpuEntry] = Field(default_factory=list)
     trt_gcp_found: list[GcpFoundEntry] = Field(default_factory=list)
     not_timed: list[NotTimedEntry] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
@@ -1786,6 +1812,124 @@ def gcp_found_note(results: FinetuneResults) -> str:
         f"{'/'.join(map(str, passes))} pass(es) per run, second of two runs reported. "
         f"Google / vast.ai ranges {ratios[0]:.2f}x-{ratios[-1]:.2f}x; "
         f"{slower} of {len(ratios)} rows are slower on Google."
+    )
+
+
+def gcp_found_variant_finding(results: FinetuneResults) -> str:
+    """One bullet: a row's host share with its fast pre-processing and with the alternative."""
+    parts = []
+    for e in results.trt_gcp_found:
+        if (
+            e.trt_ms is None
+            or e.host_ms is None
+            or e.variant_ms is None
+            or e.variant_host_ms is None
+        ):
+            continue
+        parts.append(
+            f"{e.label}: {e.host_ms:.1f} ms of {e.trt_ms:.1f} ms is outside the engine with the "
+            f"cv2 pre-processing the table uses; the same engine with {e.variant_label} takes "
+            f"{e.variant_ms:.1f} ms, {e.variant_host_ms:.1f} ms of it on the host"
+        )
+    if not parts:
+        return ""
+    return "- **Pre-processing can dominate the host share.** " + "; ".join(parts) + "."
+
+
+def gcp_found_compute_finding(results: FinetuneResults) -> str:
+    """One bullet: engine-on-GPU against the separately measured GPU compute, per row."""
+    cells = []
+    lower = []
+    for e in results.trt_gcp_found:
+        if e.gpu_compute_ms is None or e.engine_gpu_ms is None:
+            continue
+        pct = 100 * (1 - e.engine_gpu_ms / e.gpu_compute_ms)
+        lower.append(pct)
+        cells.append(
+            f"{e.label} {e.engine_gpu_ms:.1f} ms against {e.gpu_compute_ms:.1f} ms "
+            f"({pct:.0f}% lower)"
+        )
+    if not cells:
+        return ""
+    return (
+        f"- **The {len(cells)} YOLO-family rows' engine-on-GPU time is below their separately "
+        f"measured GPU compute** ({'; '.join(cells)}; {min(lower):.0f}-{max(lower):.0f}% lower "
+        "in all, `gpu_compute_real_input` in each row's `trt.json`). The cause is unexplained, "
+        "so read their engine / host split as approximate."
+    )
+
+
+def _stage_row(results: FinetuneResults, key: str) -> StageEntry | None:
+    summary = results.trt_stages
+    return None if summary is None else next((r for r in summary.rows if r.key == key), None)
+
+
+def stages_gpu_table(results: FinetuneResults) -> str:
+    """The new-post detector rows re-timed on one VM, with the engine-on-GPU / host split."""
+    rows = results.trt_stages_gpu
+    if not rows:
+        return "_No GPU / host split of the closed-set detectors recorded._"
+    header = [
+        "Model",
+        "Input",
+        "This run, median (ms)",
+        "p90 (ms)",
+        "Engine on GPU (ms)",
+        "Host (ms)",
+        "Six-VM run, median (ms)",
+        "This run / six-VM run",
+        "Note",
+    ]
+    body = []
+    for e in rows:
+        base = _stage_row(results, e.key)
+        notes: list[str] = []
+        if base is not None and base.graft:
+            notes.append("NMS on the GPU")
+        if base is not None and base.cv2_resize:
+            notes.append("cv2.resize; accuracy not scored")
+        summary = results.trt_stages
+        if summary is not None and e.key == summary.anchor.key:
+            notes.append("noise-floor anchor")
+        if not e.stable_within_10pct:
+            notes.append("runs differ by over 10%")
+        body.append(
+            [
+                _EM_DASH if base is None else base.label,
+                _EM_DASH if base is None else base.input,
+                f"{e.median_ms:.1f}",
+                f"{e.p90_ms:.1f}",
+                f"{e.engine_gpu_ms:.1f}",
+                f"{e.host_ms:.1f}",
+                _EM_DASH if base is None else f"{base.median_ms:.1f}",
+                _EM_DASH if base is None else f"{e.median_ms / base.median_ms:.2f}x",
+                "; ".join(notes) or _EM_DASH,
+            ]
+        )
+    return _table(header, body)
+
+
+def stages_gpu_note(results: FinetuneResults) -> str:
+    """What the second run is, how it compares with the first, and what it does not cover."""
+    rows = results.trt_stages_gpu
+    summary = results.trt_stages
+    if not rows or summary is None:
+        return "_No GPU / host split of the closed-set detectors recorded._"
+    pairs = [(e, b) for e in rows if (b := _stage_row(results, e.key)) is not None]
+    ratios = sorted(e.median_ms / b.median_ms for e, b in pairs)
+    kept = len(summary.rows) - len(pairs)
+    return (
+        f"A second run of {len(rows)} rows on one Google T4 VM (n1-standard-8, us-central1, "
+        "2.3 GHz), not the six-VM run above: the same engines and protocol, with the "
+        "GPU-execution hook that gives the two-way split the foundation rows use. These are "
+        "the closed-set rows of this study (the fine-tuned and new-variant detectors) plus the "
+        f"anchor; the other {kept} rows above keep their three-way split only. This run's "
+        f"medians are {ratios[0]:.2f}x-{ratios[-1]:.2f}x of the six-VM run's, inside the "
+        f"{summary.anchor.spread_pct:.0f}% VM-to-VM spread of the anchor. **Engine on GPU** is "
+        "TensorRT execution only; the three-way table's **engine** stage also holds the "
+        "host-to-device and device-to-host copies and the Python around the call, so it is "
+        "larger than engine on GPU, and **host** here is everything else of the end-to-end time "
+        "(pre- and post-processing included). The two splits are not interchangeable columns."
     )
 
 

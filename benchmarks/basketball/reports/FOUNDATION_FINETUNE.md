@@ -963,6 +963,23 @@ Environment: batch 1, PIL RGB in -> merged5 boxes out, conf 0.25, TensorRT 10.3 
 - **Not covered here.** The foundation detectors and the VLMs are in the next section,
   with a two-way split instead of this three-way one.
 
+### The new-post detectors again, with the engine-on-GPU / host split
+
+<!-- TABLE:ft_latency_stages_gpu_note START -->
+A second run of 6 rows on one Google T4 VM (n1-standard-8, us-central1, 2.3 GHz), not the six-VM run above: the same engines and protocol, with the GPU-execution hook that gives the two-way split the foundation rows use. These are the closed-set rows of this study (the fine-tuned and new-variant detectors) plus the anchor; the other 10 rows above keep their three-way split only. This run's medians are 0.93x-1.02x of the six-VM run's, inside the 12% VM-to-VM spread of the anchor. **Engine on GPU** is TensorRT execution only; the three-way table's **engine** stage also holds the host-to-device and device-to-host copies and the Python around the call, so it is larger than engine on GPU, and **host** here is everything else of the end-to-end time (pre- and post-processing included). The two splits are not interchangeable columns.
+<!-- TABLE:ft_latency_stages_gpu_note END -->
+
+<!-- TABLE:ft_latency_stages_gpu START -->
+| Model | Input | This run, median (ms) | p90 (ms) | Engine on GPU (ms) | Host (ms) | Six-VM run, median (ms) | This run / six-VM run | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| YOLO26m | 640 | 14.5 | 15.4 | 5.3 | 9.2 | 15.6 | 0.93x | noise-floor anchor |
+| DEIM-M (e1_lr2) | 640 | 40.0 | 41.0 | 12.1 | 27.9 | 41.2 | 0.97x | — |
+| DEIM-M | 1280 | 90.1 | 92.0 | 28.6 | 61.7 | 97.1 | 0.93x | — |
+| DEIM-M, cv2 resize | 1280 | 52.4 | 53.6 | 18.3 | 34.1 | 51.6 | 1.02x | cv2.resize; accuracy not scored |
+| YOLOX-M | 1280 | 55.0 | 56.2 | 18.3 | 36.7 | 56.1 | 0.98x | — |
+| YOLOX-M, GPU NMS | 1280 | 51.6 | 52.7 | 18.2 | 33.4 | 51.4 | 1.01x | NMS on the GPU |
+<!-- TABLE:ft_latency_stages_gpu END -->
+
 ### The foundation rows in the same Google environment
 
 The 17 foundation and VLM rows were re-timed on dedicated Google T4 VMs with the same
@@ -1005,9 +1022,7 @@ row by row.
 - **The big models are GPU-bound; the small ones are not.** TensorRT execution is
   95-98% of the engine-plus-host time for SAM 3, LLMDet-large native, PaliGemma 2 (448 and
   896), SmolVLM2 and Qwen3-VL. At the other end, DEIMv2-M and YOLO26m @1280 spend 17 ms
-  of 28 and 33 ms outside the engine, MM-Grounding-DINO @640 17 of 45, and OWLv2 49 ms
-  of 455 ms (cv2 pre-processing; the same engine with the HF image processor takes
-  850.6 ms, 440 ms of it on the host, in `trt_e2e_gcp_found/owlv2/e2e_fp16.json`).
+  of 28 and 33 ms outside the engine, and MM-Grounding-DINO @640 17 of 45.
 - **Florence-2 is mostly GPU time too** (632 of 729 ms in the re-measure), not mostly
   host as its first latency run suggested: that run's split came from a hook that did not
   bracket kernels on the default stream (the hook has since been fixed). Florence-2 and
@@ -1018,9 +1033,13 @@ row by row.
   exception is PaliGemma 2 896 (0.81x): its flexible-shape engine was rebuilt on Google
   with its own shape limits (the vast.ai build's limits were not saved), so the two 896
   numbers are not the same engine.
-- **The five YOLO-family rows' engine-on-GPU time is below their separately measured GPU
-  compute** (YOLO26m @1280 16.1 ms against 22.4 ms in `trt.json`; the others 10-22%
-  lower). The cause is unexplained, so read their engine / host split as approximate.
+<!-- TABLE:ft_latency_gcp_found_variant START -->
+- **Pre-processing can dominate the host share.** OWLv2-L/14 (full): 49.2 ms of 454.8 ms is outside the engine with the cv2 pre-processing the table uses; the same engine with the HF image processor takes 850.6 ms, 440.3 ms of it on the host.
+<!-- TABLE:ft_latency_gcp_found_variant END -->
+
+<!-- TABLE:ft_latency_gcp_found_compute START -->
+- **The 5 YOLO-family rows' engine-on-GPU time is below their separately measured GPU compute** (YOLOE-26x @640 (full) 13.0 ms against 14.7 ms (12% lower); YOLOE-26x @1280 (full) 47.4 ms against 60.7 ms (22% lower); YOLO-World-v2-x @1280 (full) 63.7 ms against 72.1 ms (12% lower); YOLO-World-v2-x @1280 (peft) 64.2 ms against 71.4 ms (10% lower); YOLO26m @1280 (1280_s0) 16.1 ms against 22.4 ms (28% lower); 10-28% lower in all, `gpu_compute_real_input` in each row's `trt.json`). The cause is unexplained, so read their engine / host split as approximate.
+<!-- TABLE:ft_latency_gcp_found_compute END -->
 - **Accuracy.** Six rows lose more than 0.5 pt of val mAP against PyTorch: MM-Grounding-DINO
   native (-2.2 pt, against -1.5 on vast.ai; variance between engine builds is suspected,
   not tested), LLMDet-large native (-1.3), SAM 3 (-0.9), LLMDet @640 (-0.7), OWLv2 (-0.7)
