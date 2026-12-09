@@ -917,17 +917,22 @@ trt_e2e: trt_e2e/summary.json
 # Per-stage (pre-processing / engine / post-processing) timing of the closed-set detectors
 # on six Google T4 VMs, as collected by common/collect_gcp_stages.py.
 trt_stages: trt_e2e_gcp/summary.json
-# A second run of the new-post closed-set rows on one Google T4 VM with the GPU-execution hook (the
-# two-way engine_gpu / host split the foundation rows use), kept in its own table rather than
-# mixed into the three-way columns above. `key` is the row's key in the six-VM summary; `file` is
-# the det_e2e.py output in the sibling repo's results/ (the old published-640 rows were not rerun).
+# The new-post closed-set rows re-timed on single Google T4 VMs with the GPU-execution hook (the
+# two-way engine_gpu / host split the foundation rows use; each file also carries the three-way
+# split of the same calls), kept in their own table rather than mixed into the six-VM columns
+# above. `key` is the row's key in the six-VM summary; `file` is the det_e2e.py output in the
+# sibling repo's results/; `run` labels the VM (zone) and `env` its CPU. The old published-640
+# rows of the first post were not rerun, except YOLOX-M @640 and the anchor.
 trt_stages_gpu:
-  - {key: yolo26m_640_pub, file: trt_e2e_gcp_det_split/out/yolo26m_640_pub.json}
-  - {key: deimm_640_e1_lr2, file: trt_e2e_gcp_det_split/out/deimm_640_e1_lr2.json}
-  - {key: deimm_1280_s0, file: trt_e2e_gcp_det_split/out/deimm_1280_s0.json}
-  - {key: deimm_1280_s0_cv2pre, file: trt_e2e_gcp_det_split/out/deimm_1280_s0_cv2pre.json}
-  - {key: yoloxm_1280_e1_s0, file: trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0.json}
-  - {key: yoloxm_1280_e1_s0_nms, file: trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0_nms.json}
+  - {key: yolo26m_640_pub, file: trt_e2e_gcp_det_split/out/yolo26m_640_pub.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: deimm_640_e1_lr2, file: trt_e2e_gcp_det_split/out/deimm_640_e1_lr2.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: deimm_1280_s0, file: trt_e2e_gcp_det_split/out/deimm_1280_s0.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: deimm_1280_s0_cv2pre, file: trt_e2e_gcp_det_split/out/deimm_1280_s0_cv2pre.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: yoloxm_1280_e1_s0, file: trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: yoloxm_1280_e1_s0_nms, file: trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0_nms.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: yolo26m_640_pub, file: trt_e2e_gcp_det_split_640/out/yolo26m_640_pub.json, run: us-central1-b, env: "us-central1-b, Xeon 2.30 GHz"}
+  - {key: yoloxm_640_pub, file: trt_e2e_gcp_det_split_640/out/yoloxm_640_pub.json, run: us-central1-b, env: "us-central1-b, Xeon 2.30 GHz"}
+  - {key: yoloxm_640_pub_nms, file: trt_e2e_gcp_det_split_640/out/yoloxm_640_pub_nms.json, run: us-central1-b, env: "us-central1-b, Xeon 2.30 GHz"}
 
 # The foundation and VLM rows re-timed on dedicated Google T4s (n1-standard-8, us-central1), one
 # environment. Paths are under the sibling repo's results/. engine_gpu / host is the two-way split
@@ -938,7 +943,7 @@ trt_gcp_found:
   - {key: yoloe_full, label: "YOLOE-26x @1280 (full)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloe_full/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloe_full/valid_metrics.json}
   - {key: yoloworld_full_nms, label: "YOLO-World-v2-x @1280 (full)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloworld_full_nms/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloworld_full_nms/valid_metrics.json}
   - {key: yoloworld_peft_nms, label: "YOLO-World-v2-x @1280 (peft)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloworld_peft_nms/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloworld_peft_nms/valid_metrics.json}
-  - {key: yolo26m_1280_s0, label: "YOLO26m @1280 (1280_s0)", input: "1280x1280", latency: trt_e2e_gcp_found/yolo26m_1280_s0/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yolo26m_1280_s0/valid_metrics.json}
+  - {key: yolo26m_1280_s0, label: "YOLO26m @1280 (1280_s0)", input: "1280x1280", env: "us-central1-a, Xeon 2.3 GHz", latency: trt_e2e_gcp_found/yolo26m_1280_s0/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yolo26m_1280_s0/valid_metrics.json}
   - {key: deimv2_m, label: "DEIMv2-M (full)", input: "640x640", latency: trt_e2e_gcp_found/deimv2_m/deimv2_m_e2e.json, valid: trt_e2e_gcp_found/deimv2_m/valid_metrics.json}
   - {key: llmdet_640, label: "LLMDet-large @640 (peft_640_s0)", input: "360x640", latency: trt_e2e_gcp_found/llmdet_640/e2e.json, valid: trt_e2e_gcp_found/llmdet_640/valid_metrics.json}
   - {key: llmdet_native, label: "LLMDet-large (peft)", input: "750x1333", latency: trt_e2e_gcp_found/llmdet_native/e2e.json, valid: trt_e2e_gcp_found/llmdet_native/valid_metrics.json}

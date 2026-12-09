@@ -286,6 +286,7 @@ class OrtCheck(BaseModel):
     images: int
     ort_boxes: int
     ort_boxes_matched_iou90: int
+    trt_boxes: int | None = None
 
 
 class StageEntry(BaseModel):
@@ -348,6 +349,13 @@ class StageGpuEntry(BaseModel):
     stable_within_10pct: bool = True
     engine_gpu_ms: float
     host_ms: float
+    run: str = ""
+    env: str = ""
+    pre_ms: float | None = None
+    engine_ms: float | None = None
+    post_ms: float | None = None
+    other_ms: float | None = None
+    check: OrtCheck | None = None
     source: str = ""
 
 
@@ -381,6 +389,7 @@ class GcpFoundEntry(BaseModel):
     val_trt: float | None = None
     rejected: str | None = None
     note: str = ""
+    env: str = ""
 
 
 class E2EEntry(BaseModel):
@@ -1864,45 +1873,73 @@ def _stage_row(results: FinetuneResults, key: str) -> StageEntry | None:
     return None if summary is None else next((r for r in summary.rows if r.key == key), None)
 
 
+def _opt(v: float | None) -> str:
+    return _EM_DASH if v is None else f"{v:.1f}"
+
+
+def _gpu_pairs(results: FinetuneResults) -> list[tuple[StageGpuEntry, StageEntry]]:
+    """Each re-timed row with its six-VM row, ordered like the three-way table, run last."""
+    rows = results.trt_stages.rows if results.trt_stages is not None else []
+    pairs = [(e, b) for e in results.trt_stages_gpu if (b := _stage_row(results, e.key))]
+    unmatched = [e for e in results.trt_stages_gpu if _stage_row(results, e.key) is None]
+    ordered = sorted(pairs, key=lambda p: (*_stage_order(p[1], rows), p[0].run))
+    return ordered + [(e, None) for e in unmatched]  # type: ignore[misc]
+
+
 def stages_gpu_table(results: FinetuneResults) -> str:
-    """The new-post detector rows re-timed on one VM, with the engine-on-GPU / host split."""
-    rows = results.trt_stages_gpu
-    if not rows:
+    """Detector rows re-timed on single VMs: the three-way and the GPU / host split together."""
+    if not results.trt_stages_gpu:
         return "_No GPU / host split of the closed-set detectors recorded._"
     header = [
         "Model",
         "Input",
-        "This run, median (ms)",
+        "Run",
+        "Median (ms)",
         "p90 (ms)",
+        "Pre-processing (ms)",
+        "Engine (ms)",
+        "Post-processing (ms)",
+        "Other (ms)",
         "Engine on GPU (ms)",
         "Host (ms)",
         "Six-VM run, median (ms)",
         "This run / six-VM run",
+        "Boxes matching ONNX Runtime",
         "Note",
     ]
     body = []
-    for e in rows:
-        base = _stage_row(results, e.key)
+    summary = results.trt_stages
+    for e, base in _gpu_pairs(results):
         notes: list[str] = []
         if base is not None and base.graft:
             notes.append("NMS on the GPU")
         if base is not None and base.cv2_resize:
             notes.append("cv2.resize; accuracy not scored")
-        summary = results.trt_stages
         if summary is not None and e.key == summary.anchor.key:
             notes.append("noise-floor anchor")
         if not e.stable_within_10pct:
             notes.append("runs differ by over 10%")
+        check = (
+            _EM_DASH
+            if e.check is None
+            else f"{e.check.ort_boxes_matched_iou90}/{e.check.ort_boxes}"
+        )
         body.append(
             [
                 _EM_DASH if base is None else base.label,
                 _EM_DASH if base is None else base.input,
+                e.run or _EM_DASH,
                 f"{e.median_ms:.1f}",
                 f"{e.p90_ms:.1f}",
+                _opt(e.pre_ms),
+                _opt(e.engine_ms),
+                _opt(e.post_ms),
+                _opt(e.other_ms),
                 f"{e.engine_gpu_ms:.1f}",
                 f"{e.host_ms:.1f}",
                 _EM_DASH if base is None else f"{base.median_ms:.1f}",
                 _EM_DASH if base is None else f"{e.median_ms / base.median_ms:.2f}x",
+                check,
                 "; ".join(notes) or _EM_DASH,
             ]
         )
@@ -1910,26 +1947,172 @@ def stages_gpu_table(results: FinetuneResults) -> str:
 
 
 def stages_gpu_note(results: FinetuneResults) -> str:
-    """What the second run is, how it compares with the first, and what it does not cover."""
+    """What the re-timed runs are, how they compare with the six-VM run, what they do not cover."""
     rows = results.trt_stages_gpu
     summary = results.trt_stages
     if not rows or summary is None:
         return "_No GPU / host split of the closed-set detectors recorded._"
     pairs = [(e, b) for e in rows if (b := _stage_row(results, e.key)) is not None]
     ratios = sorted(e.median_ms / b.median_ms for e, b in pairs)
-    kept = len(summary.rows) - len(pairs)
+    kept = len(summary.rows) - len({e.key for e in rows})
+    runs: dict[str, list[StageGpuEntry]] = {}
+    for e in rows:
+        runs.setdefault(e.run or "run", []).append(e)
+    where = "; ".join(f"{(v[0].env or k)}: {len(v)} rows" for k, v in runs.items())
+    anchors = [e.median_ms for e in rows if e.key == summary.anchor.key]
+    anchor_text = (
+        f" The anchor ({summary.anchor.key}) was timed on each VM and reads "
+        f"{' and '.join(f'{m:.1f}' for m in anchors)} ms."
+        if len(anchors) > 1
+        else ""
+    )
     return (
-        f"A second run of {len(rows)} rows on one Google T4 VM (n1-standard-8, us-central1, "
-        "2.3 GHz), not the six-VM run above: the same engines and protocol, with the "
-        "GPU-execution hook that gives the two-way split the foundation rows use. These are "
-        "the closed-set rows of this study (the fine-tuned and new-variant detectors) plus the "
-        f"anchor; the other {kept} rows above keep their three-way split only. This run's "
-        f"medians are {ratios[0]:.2f}x-{ratios[-1]:.2f}x of the six-VM run's, inside the "
-        f"{summary.anchor.spread_pct:.0f}% VM-to-VM spread of the anchor. **Engine on GPU** is "
-        "TensorRT execution only; the three-way table's **engine** stage also holds the "
-        "host-to-device and device-to-host copies and the Python around the call, so it is "
-        "larger than engine on GPU, and **host** here is everything else of the end-to-end time "
-        "(pre- and post-processing included). The two splits are not interchangeable columns."
+        f"Re-timed on {len(runs)} further single Google T4 VM{'s' if len(runs) > 1 else ''} "
+        f"(n1-standard-8; {where}), not the six-VM run above: the same engines and protocol, "
+        "with the GPU-execution hook that gives the two-way split the foundation rows use, and "
+        "the three-way split of the same calls beside it. These are the closed-set rows of this "
+        f"study (the fine-tuned and new-variant detectors, and YOLOX-M at 640) plus the anchor; "
+        f"the other {kept} rows above keep their three-way split only.{anchor_text} These "
+        f"medians are {ratios[0]:.2f}x-{ratios[-1]:.2f}x of the six-VM run's, "
+        f"inside the {summary.anchor.spread_pct:.0f}% VM-to-VM spread of the anchor except where "
+        "a Run column and the ratio say otherwise. **Engine on GPU** is TensorRT execution "
+        "only; the three-way table's **engine** stage also holds the host-to-device and "
+        "device-to-host copies and the Python around the call, so it is larger than engine on "
+        "GPU, and **host** here is everything else of the end-to-end time (pre- and "
+        "post-processing included). The two splits are not interchangeable columns."
+    )
+
+
+_NmsPair = tuple[str, str, str, float, float, float | None, float | None]
+
+
+def _nms_pairs(results: FinetuneResults) -> list[_NmsPair]:
+    """(label, input, where, stock ms, nms ms, stock post, nms post) for every stock / NMS pair."""
+    out: list[_NmsPair] = []
+    summary = results.trt_stages
+    if summary is None:
+        return out
+    rows = {r.key: r for r in summary.rows}
+    for r in summary.rows:
+        if r.graft and (stock := rows.get(r.key.removesuffix("_nms"))) is not None:
+            label = stock.label
+            out.append(
+                (
+                    label,
+                    r.input,
+                    "six-VM run",
+                    stock.median_ms,
+                    r.median_ms,
+                    stock.post_ms,
+                    r.post_ms,
+                )
+            )
+    by_run: dict[tuple[str, str], StageGpuEntry] = {
+        (e.run, e.key): e for e in results.trt_stages_gpu
+    }
+    for (run, key), e in by_run.items():
+        base = rows.get(key)
+        stock_e = by_run.get((run, key.removesuffix("_nms")))
+        if base is not None and base.graft and stock_e is not None:
+            stock_row = rows[key.removesuffix("_nms")]
+            out.append(
+                (
+                    stock_row.label,
+                    base.input,
+                    run or "re-run",
+                    stock_e.median_ms,
+                    e.median_ms,
+                    stock_e.post_ms,
+                    e.post_ms,
+                )
+            )
+    return out
+
+
+def nms_finding(results: FinetuneResults) -> str:
+    """The GPU-NMS bullet: post-processing and end-to-end savings per pair, from the files."""
+    pairs = _nms_pairs(results)
+    summary = results.trt_stages
+    if not pairs or summary is None:
+        return ""
+    spread = summary.anchor.spread_pct / 100
+    post = [
+        f"{label} @{inp} {a:.1f} to {b:.1f} ms"
+        for label, inp, where, _, _, a, b in pairs
+        if where == "six-VM run" and a is not None and b is not None
+    ]
+    saved = [(p, p[3] - p[4]) for p in pairs]
+    parts = []
+    by_input: dict[str, list[float]] = {}
+    for p, d in saved:
+        by_input.setdefault(p[1], []).append(d)
+        inside = "inside" if d < spread * p[3] else "outside"
+        parts.append(f"{p[0]} @{p[1]} {d:.1f} ms ({p[2]}, {inside} the {spread:.0%} spread)")
+    moves = []
+    for label, inp in dict.fromkeys((p[0], p[1]) for p, _ in saved):
+        ds = [d for p, d in saved if (p[0], p[1]) == (label, inp)]
+        if len(ds) > 1 and max(ds) - min(ds) > 1.0:
+            moves.append(
+                f"{label} @{inp} is {min(ds):.1f} ms in one run and {max(ds):.1f} ms in another"
+            )
+    moved = f" The same comparison moves between runs: {'; '.join(moves)}." if moves else ""
+    ranges = "; ".join(
+        f"@{k} {min(v):.1f}-{max(v):.1f} ms over {len(v)} comparison{'s' if len(v) > 1 else ''}"
+        for k, v in sorted(by_input.items(), key=lambda kv: int(kv[0].split("x")[0]))
+    )
+    rows = {r.key: r for r in summary.rows}
+    big = max((p for p in pairs if p[2] == "six-VM run"), key=lambda p: int(p[1].split("x")[0]))
+    stock_big = next(r for r in summary.rows if r.label == big[0] and r.input == big[1])
+    extra = [
+        f"{r.label} {r.check.trt_boxes} against {r.check.ort_boxes}"
+        for r in rows.values()
+        if r.graft
+        and r.check is not None
+        and r.check.trt_boxes is not None
+        and r.check.trt_boxes != r.check.ort_boxes
+    ]
+    boxes = (
+        f" The plugin keeps a few more boxes than numpy NMS ({'; '.join(extra)}), and the "
+        "match column counts ONNX Runtime boxes it reproduces."
+        if extra
+        else ""
+    )
+    return (
+        "- **GPU NMS saves little, and how little is not resolved at the smaller input.** "
+        f"Grafting EfficientNMS into the detectors cuts post-processing by {'; '.join(post)} "
+        f"(six-VM run). End-to-end medians fall by {'; '.join(parts)}. Per input size the "
+        f"saving ranges {ranges}, {min(d for _, d in saved):.1f} ms to "
+        f"{max(d for _, d in saved):.1f} ms in all.{moved} "
+        f"At {big[1]} {big[0]} is dominated by pre-processing ({stock_big.pre_ms:.1f} ms) "
+        f"and the engine ({stock_big.engine_ms:.1f} ms), not NMS.{boxes}"
+    )
+
+
+def harness_note(
+    results: FinetuneResults, found_key: str = "yolo26m_1280_s0", det_key: str = "yoloxm_1280_e1_s0"
+) -> str:
+    """Why the YOLO26m @1280 and YOLOX-M @1280 rows are not like for like, from both rows."""
+    found = next((e for e in results.trt_gcp_found if e.key == found_key), None)
+    det = next((e for e in results.trt_stages_gpu if e.key == det_key), None)
+    if (
+        found is None
+        or det is None
+        or found.trt_ms is None
+        or found.engine_gpu_ms is None
+        or found.host_ms is None
+    ):
+        return ""
+    where = f", {found.env}" if found.env else ""
+    return (
+        f"**The 1280 comparison with YOLO26m is not like for like.** The YOLO26m @1280 row "
+        f"of the foundation section ({found.trt_ms:.1f} ms: engine on GPU "
+        f"{found.engine_gpu_ms:.1f}, host {found.host_ms:.1f}) was timed by a different "
+        f"harness (the Ultralytics-based `trt_eval` runner{where}) from the YOLOX-M @1280 row "
+        f"above ({det.median_ms:.1f} ms: engine on GPU {det.engine_gpu_ms:.1f}, host "
+        f"{det.host_ms:.1f}; the object-detection-eval detector class, {det.run or 'one VM'}). "
+        f"Engine on GPU differs by {abs(det.engine_gpu_ms - found.engine_gpu_ms):.1f} ms and "
+        f"host by {abs(det.host_ms - found.host_ms):.1f} ms, so part of the gap is the harness, "
+        "not the model. At 640 both models go through the same detector-class harness."
     )
 
 

@@ -25,9 +25,11 @@ from object_detection_eval.report.finetune import (
     gcp_found_note,
     gcp_found_table,
     gcp_found_variant_finding,
+    harness_note,
     ladder_table,
     matched_search_summary,
     matched_search_table,
+    nms_finding,
     pair_table,
     parity_table,
     render_scaling_png,
@@ -663,13 +665,13 @@ def test_stages_gpu_table_sets_the_second_run_beside_the_six_vm_run_and_counts_t
     )
     table = stages_gpu_table(results)
     lines = table.splitlines()[2:]
-    assert [ln.split("|")[1].strip() for ln in lines] == ["A", "A nms", "C"]
-    assert "| 90.0 |" in lines[0] and "| 100.0 |" in lines[0] and "0.90x" in lines[0]
-    assert "27.0" in lines[0] and "63.0" in lines[0]  # engine on GPU / host of the new run
-    assert "NMS on the GPU" in lines[1] and "runs differ by over 10%" in lines[1]
-    assert "noise-floor anchor" in lines[2]
+    assert [ln.split("|")[1].strip() for ln in lines] == ["C", "A", "A nms"]  # by input size
+    assert "| 90.0 |" in lines[1] and "| 100.0 |" in lines[1] and "0.90x" in lines[1]
+    assert "27.0" in lines[1] and "63.0" in lines[1]  # engine on GPU / host of the new run
+    assert "NMS on the GPU" in lines[2] and "runs differ by over 10%" in lines[2]
+    assert "noise-floor anchor" in lines[0]
     note = stages_gpu_note(results)
-    assert "3 rows" in note and "the other 1 rows" in note
+    assert "the other 1 rows" in note and "3 rows" in note
     assert "0.90x-1.10x" in note and "12% VM-to-VM spread" in note
     assert "not interchangeable" in note
     assert stages_gpu_table(_results()).startswith("_No GPU / host split")
@@ -709,3 +711,108 @@ def test_gcp_found_findings_are_generated_from_the_rows() -> None:
     assert "the HF image processor" in variant
     assert gcp_found_compute_finding(_results()) == ""
     assert gcp_found_variant_finding(_results()) == ""
+
+
+def _gpu_run(key: str, median: float, run: str, **extra: Any) -> dict[str, Any]:
+    return _gpu(
+        key,
+        median,
+        run=run,
+        env=f"{run}, Xeon",
+        pre_ms=2.0,
+        engine_ms=median * 0.5,
+        post_ms=extra.pop("post_ms", 2.0),
+        other_ms=3.0,
+        check={"images": 20, "ort_boxes": 435, "ort_boxes_matched_iou90": 435},
+        **extra,
+    )
+
+
+def _split_results() -> Any:
+    rows = [
+        _stage("a_640", "A", "640x640", 16.6, pre_ms=2.4, engine_ms=8.7, post_ms=2.1),
+        _stage(
+            "a_640_nms",
+            "A",
+            "640x640",
+            15.9,
+            graft=True,
+            post_ms=0.6,
+            check={
+                "images": 20,
+                "ort_boxes": 435,
+                "trt_boxes": 440,
+                "ort_boxes_matched_iou90": 435,
+            },
+        ),
+        _stage("a_1280", "A", "1280x1280", 56.0, pre_ms=17.9, engine_ms=28.5, post_ms=3.3),
+        _stage("a_1280_nms", "A", "1280x1280", 51.0, graft=True, post_ms=0.7),
+        _stage("c_640", "C", "640x640", 15.6),
+    ]
+    summary = StageSummary.model_validate(
+        {
+            "protocol": "T4, GCP",
+            "anchor": {"key": "c_640", "median_ms_per_vm": {"vm0": 15.0}, "spread_pct": 12.0},
+            "cpus": {"vm0": "Xeon"},
+            "rows": rows,
+        }
+    )
+    return _results().model_copy(
+        update={
+            "trt_stages": summary,
+            "trt_stages_gpu": [
+                StageGpuEntry.model_validate(_gpu_run("c_640", 14.5, "zone-f")),
+                StageGpuEntry.model_validate(_gpu_run("a_1280", 55.0, "zone-f")),
+                StageGpuEntry.model_validate(_gpu_run("a_1280_nms", 51.6, "zone-f", post_ms=0.6)),
+                StageGpuEntry.model_validate(_gpu_run("c_640", 15.2, "zone-b")),
+                StageGpuEntry.model_validate(_gpu_run("a_640", 16.3, "zone-b", post_ms=2.0)),
+                StageGpuEntry.model_validate(_gpu_run("a_640_nms", 13.6, "zone-b", post_ms=0.6)),
+            ],
+        }
+    )
+
+
+def test_stages_gpu_table_carries_both_splits_and_each_run_of_the_anchor() -> None:
+    results = _split_results()
+    table = stages_gpu_table(results)
+    header = table.splitlines()[0]
+    assert "Pre-processing (ms)" in header and "Engine on GPU (ms)" in header
+    assert "Boxes matching ONNX Runtime" in header and "Run" in header
+    lines = table.splitlines()[2:]
+    anchor = [ln for ln in lines if "noise-floor anchor" in ln]
+    assert len(anchor) == 2 and "zone-b" in anchor[0] and "zone-f" in anchor[1]
+    a640 = next(ln for ln in lines if "| 16.3 |" in ln)
+    cells = [c.strip() for c in a640.split("|")[1:-1]]
+    assert cells[5:9] == ["2.0", "8.2", "2.0", "3.0"]  # pre / engine / post / other (three-way)
+    assert cells[13] == "435/435"
+    note = stages_gpu_note(results)
+    assert "2 further single Google T4 VMs" in note and "14.5 and 15.2" in note
+
+
+def test_nms_finding_reports_the_saving_per_run_and_input_not_one_figure() -> None:
+    text = nms_finding(_split_results())
+    assert text.startswith("- **GPU NMS saves little")
+    assert "0.7 ms (six-VM run, inside" in text  # @640 six-VM: 16.6 -> 15.9
+    assert "2.7 ms (zone-b, outside" in text  # @640 re-run: 16.3 -> 13.6
+    assert "@640x640 0.7-2.7 ms over 2 comparisons" in text
+    assert "A 440 against 435" in text  # the plugin keeps more boxes, from the check
+    assert "At 1280x1280 A is dominated by pre-processing (17.9 ms)" in text
+    assert nms_finding(_results()) == ""
+
+
+def test_harness_note_sets_the_foundation_row_beside_the_detector_class_row() -> None:
+    base = _split_results()
+    found = GcpFoundEntry.model_validate(
+        {
+            **_gcp("yolo26m_1280_s0", 33.3, 0.76),
+            "engine_gpu_ms": 16.1,
+            "host_ms": 17.2,
+            "env": "us-central1-a",
+        }
+    )
+    results = base.model_copy(update={"trt_gcp_found": [found]})
+    text = harness_note(results, det_key="a_1280")
+    assert "33.3 ms: engine on GPU 16.1, host 17.2" in text and "us-central1-a" in text
+    assert "55.0 ms: engine on GPU 16.5, host 38.5" in text and "zone-f" in text
+    assert "not like for like" in text and "same detector-class harness" in text
+    assert harness_note(_results()) == ""

@@ -10879,6 +10879,18 @@
   },
   "trt_stages_gpu": [
     {
+      "pre_ms": 3.1902389113418503,
+      "engine_ms": 7.739027333333853,
+      "post_ms": 0.5350382907785395,
+      "other_ms": 3.177383464549248,
+      "check": {
+        "images": 20,
+        "ort_boxes": 433,
+        "trt_boxes": 432,
+        "ort_boxes_matched_iou90": 433
+      },
+      "run": "us-central1-f",
+      "env": "us-central1-f, Xeon 2.30 GHz",
       "key": "yolo26m_640_pub",
       "median_ms": 14.531210499967528,
       "p90_ms": 15.361454000071717,
@@ -10892,6 +10904,18 @@
       "source": "trt_e2e_gcp_det_split/out/yolo26m_640_pub.json"
     },
     {
+      "pre_ms": 20.516539141847375,
+      "engine_ms": 14.788311968082773,
+      "post_ms": 0.5661884751785976,
+      "other_ms": 4.2000725496388185,
+      "check": {
+        "images": 20,
+        "ort_boxes": 455,
+        "trt_boxes": 460,
+        "ort_boxes_matched_iou90": 441
+      },
+      "run": "us-central1-f",
+      "env": "us-central1-f, Xeon 2.30 GHz",
       "key": "deimm_640_e1_lr2",
       "median_ms": 39.98619300000428,
       "p90_ms": 40.984365999975125,
@@ -10905,6 +10929,18 @@
       "source": "trt_e2e_gcp_det_split/out/deimm_640_e1_lr2.json"
     },
     {
+      "pre_ms": 46.600768929079415,
+      "engine_ms": 38.16163811701867,
+      "post_ms": 0.5772788794264999,
+      "other_ms": 4.804957595752867,
+      "check": {
+        "images": 20,
+        "ort_boxes": 428,
+        "trt_boxes": 429,
+        "ort_boxes_matched_iou90": 415
+      },
+      "run": "us-central1-f",
+      "env": "us-central1-f, Xeon 2.30 GHz",
       "key": "deimm_1280_s0",
       "median_ms": 90.10487400007605,
       "p90_ms": 91.96921700004168,
@@ -10918,6 +10954,18 @@
       "source": "trt_e2e_gcp_det_split/out/deimm_1280_s0.json"
     },
     {
+      "pre_ms": 19.13796679077629,
+      "engine_ms": 28.108509734036016,
+      "post_ms": 0.5696378014198807,
+      "other_ms": 4.736341070928027,
+      "check": {
+        "images": 20,
+        "ort_boxes": 428,
+        "trt_boxes": 432,
+        "ort_boxes_matched_iou90": 414
+      },
+      "run": "us-central1-f",
+      "env": "us-central1-f, Xeon 2.30 GHz",
       "key": "deimm_1280_s0_cv2pre",
       "median_ms": 52.446586499854675,
       "p90_ms": 53.590580999980375,
@@ -10931,6 +10979,18 @@
       "source": "trt_e2e_gcp_det_split/out/deimm_1280_s0_cv2pre.json"
     },
     {
+      "pre_ms": 17.881576804965565,
+      "engine_ms": 28.601474663135196,
+      "post_ms": 3.2639365425545313,
+      "other_ms": 5.3952043262383285,
+      "check": {
+        "images": 20,
+        "ort_boxes": 421,
+        "trt_boxes": 421,
+        "ort_boxes_matched_iou90": 421
+      },
+      "run": "us-central1-f",
+      "env": "us-central1-f, Xeon 2.30 GHz",
       "key": "yoloxm_1280_e1_s0",
       "median_ms": 55.01269249998586,
       "p90_ms": 56.23768000009477,
@@ -10944,6 +11004,18 @@
       "source": "trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0.json"
     },
     {
+      "pre_ms": 17.704907666695608,
+      "engine_ms": 28.0591218120659,
+      "post_ms": 0.6029257836913621,
+      "other_ms": 5.340877070871137,
+      "check": {
+        "images": 20,
+        "ort_boxes": 421,
+        "trt_boxes": 421,
+        "ort_boxes_matched_iou90": 421
+      },
+      "run": "us-central1-f",
+      "env": "us-central1-f, Xeon 2.30 GHz",
       "key": "yoloxm_1280_e1_s0_nms",
       "median_ms": 51.63419799987423,
       "p90_ms": 52.66195099966353,
@@ -10955,6 +11027,81 @@
       "engine_gpu_ms": 18.150304794311523,
       "host_ms": 33.43229695239279,
       "source": "trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0_nms.json"
+    },
+    {
+      "pre_ms": 3.203150666667628,
+      "engine_ms": 8.119402127661097,
+      "post_ms": 0.5660479751764339,
+      "other_ms": 3.3196949113471756,
+      "check": {
+        "images": 20,
+        "ort_boxes": 433,
+        "trt_boxes": 429,
+        "ort_boxes_matched_iou90": 433
+      },
+      "run": "us-central1-b",
+      "env": "us-central1-b, Xeon 2.30 GHz",
+      "key": "yolo26m_640_pub",
+      "median_ms": 15.224184499970761,
+      "p90_ms": 15.5321439999625,
+      "runs_ms": [
+        15.24163800002043,
+        15.224184499970761
+      ],
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 5.504512071609497,
+      "host_ms": 9.674262994914443,
+      "source": "trt_e2e_gcp_det_split_640/out/yolo26m_640_pub.json"
+    },
+    {
+      "pre_ms": 2.584150588652892,
+      "engine_ms": 8.430875124111994,
+      "post_ms": 2.0060743652536064,
+      "other_ms": 3.327971450348887,
+      "check": {
+        "images": 20,
+        "ort_boxes": 435,
+        "trt_boxes": 435,
+        "ort_boxes_matched_iou90": 435
+      },
+      "run": "us-central1-b",
+      "env": "us-central1-b, Xeon 2.30 GHz",
+      "key": "yoloxm_640_pub",
+      "median_ms": 16.289550000010422,
+      "p90_ms": 16.843725999933667,
+      "runs_ms": [
+        15.948911999998927,
+        16.289550000010422
+      ],
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 5.826352119445801,
+      "host_ms": 10.50892553989297,
+      "source": "trt_e2e_gcp_det_split_640/out/yoloxm_640_pub.json"
+    },
+    {
+      "pre_ms": 2.2640579645288503,
+      "engine_ms": 7.5879756134730325,
+      "post_ms": 0.5683087340385293,
+      "other_ms": 3.2326227127860854,
+      "check": {
+        "images": 20,
+        "ort_boxes": 435,
+        "trt_boxes": 435,
+        "ort_boxes_matched_iou90": 435
+      },
+      "run": "us-central1-b",
+      "env": "us-central1-b, Xeon 2.30 GHz",
+      "key": "yoloxm_640_pub_nms",
+      "median_ms": 13.60894099991583,
+      "p90_ms": 14.003385000023627,
+      "runs_ms": [
+        13.334545000020626,
+        13.60894099991583
+      ],
+      "stable_within_10pct": true,
+      "engine_gpu_ms": 4.923935890197754,
+      "host_ms": 8.688095493582296,
+      "source": "trt_e2e_gcp_det_split_640/out/yoloxm_640_pub_nms.json"
     }
   ],
   "trt_gcp_found": [
@@ -11046,6 +11193,7 @@
       "key": "yolo26m_1280_s0",
       "label": "YOLO26m @1280 (1280_s0)",
       "input": "1280x1280",
+      "env": "us-central1-a, Xeon 2.3 GHz",
       "val_trt": 0.76356041431427,
       "val_source": "trt_e2e_gcp_found/yolo26m_1280_s0/valid_metrics.json",
       "stage_source": "the latency run",

@@ -951,34 +951,37 @@ Environment: batch 1, PIL RGB in -> merged5 boxes out, conf 0.25, TensorRT 10.3 
   to 19.4 ms, 15.9 ms and 51.6 ms, level with the YOLO family at 640. That changes the
   input, so these rows are a timing bound only: their ONNX Runtime box match falls (DEIM-M
   372 of 452, RT-DETRv2-M 480 of 657) and their accuracy was not scored.
-- **GPU NMS saves little.** Grafting EfficientNMS into YOLOX-M and DAMO-YOLO-M cuts
-  post-processing by 1.5-2.6 ms (2.1 to 0.6, 2.8 to 0.9, 3.3 to 0.7). End-to-end medians
-  fall by 0.7 ms (YOLOX-M @640), 2.1 ms (DAMO-YOLO-M) and 4.7 ms (YOLOX-M @1280), the
-  first two inside the VM-to-VM spread. At 1280
-  YOLOX-M is dominated by pre-processing (17.9 ms) and the engine (28.5 ms), not NMS. The
-  plugin keeps a few more boxes than numpy NMS (DAMO-YOLO-M 632 against 618), and the
-  match column counts ONNX Runtime boxes it reproduces.
+<!-- TABLE:ft_latency_nms_finding START -->
+- **GPU NMS saves little, and how little is not resolved at the smaller input.** Grafting EfficientNMS into the detectors cuts post-processing by YOLOX-M @1280 3.3 to 0.7 ms; DAMO-YOLO-M @640 2.8 to 0.9 ms; YOLOX-M @640 2.1 to 0.6 ms (six-VM run). End-to-end medians fall by YOLOX-M @1280 4.7 ms (six-VM run, inside the 12% spread); DAMO-YOLO-M @640 2.1 ms (six-VM run, outside the 12% spread); YOLOX-M @640 0.7 ms (six-VM run, inside the 12% spread); YOLOX-M @1280 3.4 ms (us-central1-f, inside the 12% spread); YOLOX-M @640 2.7 ms (us-central1-b, outside the 12% spread). Per input size the saving ranges @640 0.7-2.7 ms over 3 comparisons; @1280 3.4-4.7 ms over 2 comparisons, 0.7 ms to 4.7 ms in all. The same comparison moves between runs: YOLOX-M @1280 is 3.4 ms in one run and 4.7 ms in another; YOLOX-M @640 is 0.7 ms in one run and 2.7 ms in another. At 1280 YOLOX-M is dominated by pre-processing (17.9 ms) and the engine (28.5 ms), not NMS. The plugin keeps a few more boxes than numpy NMS (RTMDet-M, GPU NMS 631 against 630; DAMO-YOLO-M, GPU NMS 632 against 618), and the match column counts ONNX Runtime boxes it reproduces.
+<!-- TABLE:ft_latency_nms_finding END -->
 - **RTMDet-M is timed for the first time**: 23.9 ms end to end, only through the
   GPU-NMS graft, because the published ONNX's TopK (K above 3840) cannot be built.
 - **Not covered here.** The foundation detectors and the VLMs are in the next section,
   with a two-way split instead of this three-way one.
 
-### The new-post detectors again, with the engine-on-GPU / host split
+### The new-post detectors again, with both splits
 
 <!-- TABLE:ft_latency_stages_gpu_note START -->
-A second run of 6 rows on one Google T4 VM (n1-standard-8, us-central1, 2.3 GHz), not the six-VM run above: the same engines and protocol, with the GPU-execution hook that gives the two-way split the foundation rows use. These are the closed-set rows of this study (the fine-tuned and new-variant detectors) plus the anchor; the other 10 rows above keep their three-way split only. This run's medians are 0.93x-1.02x of the six-VM run's, inside the 12% VM-to-VM spread of the anchor. **Engine on GPU** is TensorRT execution only; the three-way table's **engine** stage also holds the host-to-device and device-to-host copies and the Python around the call, so it is larger than engine on GPU, and **host** here is everything else of the end-to-end time (pre- and post-processing included). The two splits are not interchangeable columns.
+Re-timed on 2 further single Google T4 VMs (n1-standard-8; us-central1-f, Xeon 2.30 GHz: 6 rows; us-central1-b, Xeon 2.30 GHz: 3 rows), not the six-VM run above: the same engines and protocol, with the GPU-execution hook that gives the two-way split the foundation rows use, and the three-way split of the same calls beside it. These are the closed-set rows of this study (the fine-tuned and new-variant detectors, and YOLOX-M at 640) plus the anchor; the other 8 rows above keep their three-way split only. The anchor (yolo26m_640_pub) was timed on each VM and reads 14.5 and 15.2 ms. These medians are 0.85x-1.02x of the six-VM run's, inside the 12% VM-to-VM spread of the anchor except where a Run column and the ratio say otherwise. **Engine on GPU** is TensorRT execution only; the three-way table's **engine** stage also holds the host-to-device and device-to-host copies and the Python around the call, so it is larger than engine on GPU, and **host** here is everything else of the end-to-end time (pre- and post-processing included). The two splits are not interchangeable columns.
 <!-- TABLE:ft_latency_stages_gpu_note END -->
 
 <!-- TABLE:ft_latency_stages_gpu START -->
-| Model | Input | This run, median (ms) | p90 (ms) | Engine on GPU (ms) | Host (ms) | Six-VM run, median (ms) | This run / six-VM run | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| YOLO26m | 640 | 14.5 | 15.4 | 5.3 | 9.2 | 15.6 | 0.93x | noise-floor anchor |
-| DEIM-M (e1_lr2) | 640 | 40.0 | 41.0 | 12.1 | 27.9 | 41.2 | 0.97x | — |
-| DEIM-M | 1280 | 90.1 | 92.0 | 28.6 | 61.7 | 97.1 | 0.93x | — |
-| DEIM-M, cv2 resize | 1280 | 52.4 | 53.6 | 18.3 | 34.1 | 51.6 | 1.02x | cv2.resize; accuracy not scored |
-| YOLOX-M | 1280 | 55.0 | 56.2 | 18.3 | 36.7 | 56.1 | 0.98x | — |
-| YOLOX-M, GPU NMS | 1280 | 51.6 | 52.7 | 18.2 | 33.4 | 51.4 | 1.01x | NMS on the GPU |
+| Model | Input | Run | Median (ms) | p90 (ms) | Pre-processing (ms) | Engine (ms) | Post-processing (ms) | Other (ms) | Engine on GPU (ms) | Host (ms) | Six-VM run, median (ms) | This run / six-VM run | Boxes matching ONNX Runtime | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| YOLO26m | 640 | us-central1-b | 15.2 | 15.5 | 3.2 | 8.1 | 0.6 | 3.3 | 5.5 | 9.7 | 15.6 | 0.98x | 433/433 | noise-floor anchor |
+| YOLO26m | 640 | us-central1-f | 14.5 | 15.4 | 3.2 | 7.7 | 0.5 | 3.2 | 5.3 | 9.2 | 15.6 | 0.93x | 433/433 | noise-floor anchor |
+| YOLOX-M | 640 | us-central1-b | 16.3 | 16.8 | 2.6 | 8.4 | 2.0 | 3.3 | 5.8 | 10.5 | 16.6 | 0.98x | 435/435 | — |
+| YOLOX-M, GPU NMS | 640 | us-central1-b | 13.6 | 14.0 | 2.3 | 7.6 | 0.6 | 3.2 | 4.9 | 8.7 | 15.9 | 0.85x | 435/435 | NMS on the GPU |
+| DEIM-M (e1_lr2) | 640 | us-central1-f | 40.0 | 41.0 | 20.5 | 14.8 | 0.6 | 4.2 | 12.1 | 27.9 | 41.2 | 0.97x | 441/455 | — |
+| YOLOX-M | 1280 | us-central1-f | 55.0 | 56.2 | 17.9 | 28.6 | 3.3 | 5.4 | 18.3 | 36.7 | 56.1 | 0.98x | 421/421 | — |
+| YOLOX-M, GPU NMS | 1280 | us-central1-f | 51.6 | 52.7 | 17.7 | 28.1 | 0.6 | 5.3 | 18.2 | 33.4 | 51.4 | 1.01x | 421/421 | NMS on the GPU |
+| DEIM-M | 1280 | us-central1-f | 90.1 | 92.0 | 46.6 | 38.2 | 0.6 | 4.8 | 28.6 | 61.7 | 97.1 | 0.93x | 415/428 | — |
+| DEIM-M, cv2 resize | 1280 | us-central1-f | 52.4 | 53.6 | 19.1 | 28.1 | 0.6 | 4.7 | 18.3 | 34.1 | 51.6 | 1.02x | 414/428 | cv2.resize; accuracy not scored |
 <!-- TABLE:ft_latency_stages_gpu END -->
+
+<!-- TABLE:ft_latency_harness_note START -->
+**The 1280 comparison with YOLO26m is not like for like.** The YOLO26m @1280 row of the foundation section (33.3 ms: engine on GPU 16.1, host 17.2) was timed by a different harness (the Ultralytics-based `trt_eval` runner, us-central1-a, Xeon 2.3 GHz) from the YOLOX-M @1280 row above (55.0 ms: engine on GPU 18.3, host 36.7; the object-detection-eval detector class, us-central1-f). Engine on GPU differs by 2.2 ms and host by 19.5 ms, so part of the gap is the harness, not the model. At 640 both models go through the same detector-class harness.
+<!-- TABLE:ft_latency_harness_note END -->
 
 ### The foundation rows in the same Google environment
 

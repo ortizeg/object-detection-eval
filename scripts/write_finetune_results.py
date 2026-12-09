@@ -249,6 +249,7 @@ class GcpFoundSpec(_Frozen):
     valid: str | None = None
     rejected: str | None = None
     note: str | None = None
+    env: str | None = None
 
 
 class StageGpuSpec(_Frozen):
@@ -260,6 +261,8 @@ class StageGpuSpec(_Frozen):
 
     key: str
     file: str
+    run: str = ""
+    env: str = ""
 
 
 class TrtSpec(_Frozen):
@@ -735,8 +738,23 @@ def stage_gpu_records(
             continue
         block = _read_json(path)
         stages = block["reported_stages"]
+        three = block.get("stages")
+        extra: dict[str, Any] = {}
+        if three is not None:
+            # The three-way split of the same calls, as means like the six-VM table's.
+            extra = {
+                "pre_ms": float(three["pre"]["mean_ms"]),
+                "engine_ms": float(three["engine"]["mean_ms"]),
+                "post_ms": float(three["post"]["mean_ms"]),
+                "other_ms": float(three["other_mean_ms"]),
+            }
+        if "engine_check_vs_onnxruntime" in block:
+            extra["check"] = block["engine_check_vs_onnxruntime"]
         out.append(
             {
+                **extra,
+                "run": spec.run,
+                "env": spec.env,
                 "key": spec.key,
                 "median_ms": float(block["reported_median_ms"]),
                 "p90_ms": float(block["reported_p90_ms"]),
@@ -765,6 +783,8 @@ def gcp_found_records(
         row: dict[str, Any] = {"key": spec.key, "label": spec.label, "input": spec.input}
         if spec.note:
             row["note"] = spec.note
+        if spec.env:
+            row["env"] = spec.env
         ok = True
         if spec.valid is not None:
             valid = results / spec.valid
