@@ -800,7 +800,7 @@ def test_nms_finding_reports_the_saving_per_run_and_input_not_one_figure() -> No
     assert nms_finding(_results()) == ""
 
 
-def test_harness_note_sets_the_foundation_row_beside_the_detector_class_row() -> None:
+def test_harness_note_compares_both_models_in_one_harness_on_one_vm() -> None:
     base = _split_results()
     found = GcpFoundEntry.model_validate(
         {
@@ -810,9 +810,23 @@ def test_harness_note_sets_the_foundation_row_beside_the_detector_class_row() ->
             "env": "us-central1-a",
         }
     )
-    results = base.model_copy(update={"trt_gcp_found": [found]})
+    like = [
+        StageGpuEntry.model_validate(
+            {**_gpu_run("yolo26m_1280_s0", 54.7, "zone-g"), "label": "YOLO26m", "input": "1280"}
+        ),
+        StageGpuEntry.model_validate(_gpu_run("a_1280", 56.5, "zone-g")),
+    ]
+    results = base.model_copy(
+        update={"trt_gcp_found": [found], "trt_stages_gpu": [*base.trt_stages_gpu, *like]}
+    )
     text = harness_note(results, det_key="a_1280")
-    assert "33.3 ms: engine on GPU 16.1, host 17.2" in text and "us-central1-a" in text
-    assert "55.0 ms: engine on GPU 16.5, host 38.5" in text and "zone-f" in text
-    assert "not like for like" in text and "same detector-class harness" in text
-    assert harness_note(_results()) == ""
+    assert "like for like" in text and "(zone-g)" in text
+    assert "YOLO26m @1280 takes 54.7 ms" in text and "YOLOX-M @1280 56.5 ms" in text
+    assert "YOLO26m is 1.8 ms (3%) lower, inside the 12% VM-to-VM spread" in text
+    assert "(33.3 ms: engine on GPU 16.1, host 17.2)" in text and "us-central1-a" in text
+    assert "21.4 ms below the detector-class number" in text
+    assert "most of that difference is the harness" in text
+    # a row with no six-VM counterpart still gets its own label in the table
+    table = stages_gpu_table(results)
+    assert "| YOLO26m | 1280 | zone-g |" in table
+    assert harness_note(base) == "" and harness_note(_results()) == ""

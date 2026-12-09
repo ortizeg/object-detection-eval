@@ -962,7 +962,7 @@ Environment: batch 1, PIL RGB in -> merged5 boxes out, conf 0.25, TensorRT 10.3 
 ### The new-post detectors again, with both splits
 
 <!-- TABLE:ft_latency_stages_gpu_note START -->
-Re-timed on 2 further single Google T4 VMs (n1-standard-8; us-central1-f, Xeon 2.30 GHz: 6 rows; us-central1-b, Xeon 2.30 GHz: 3 rows), not the six-VM run above: the same engines and protocol, with the GPU-execution hook that gives the two-way split the foundation rows use, and the three-way split of the same calls beside it. These are the closed-set rows of this study (the fine-tuned and new-variant detectors, and YOLOX-M at 640) plus the anchor; the other 8 rows above keep their three-way split only. The anchor (yolo26m_640_pub) was timed on each VM and reads 14.5 and 15.2 ms. These medians are 0.85x-1.02x of the six-VM run's, inside the 12% VM-to-VM spread of the anchor except where a Run column and the ratio say otherwise. **Engine on GPU** is TensorRT execution only; the three-way table's **engine** stage also holds the host-to-device and device-to-host copies and the Python around the call, so it is larger than engine on GPU, and **host** here is everything else of the end-to-end time (pre- and post-processing included). The two splits are not interchangeable columns.
+Re-timed on 3 further single Google T4 VMs (n1-standard-8; us-central1-f, Xeon 2.30 GHz: 6 rows; us-central1-b, Xeon 2.30 GHz: 3 rows; us-central1-f, Xeon 2.30 GHz: 3 rows), not the six-VM run above: the same engines and protocol, with the GPU-execution hook that gives the two-way split the foundation rows use, and the three-way split of the same calls beside it. These are the closed-set rows of this study (the fine-tuned and new-variant detectors, and YOLOX-M at 640) plus the anchor; the other 8 rows above keep their three-way split only. The anchor (yolo26m_640_pub) was timed on each VM and reads 14.5 and 15.2 and 15.4 ms. These medians are 0.85x-1.02x of the six-VM run's, inside the 12% VM-to-VM spread of the anchor except where a Run column and the ratio say otherwise. **Engine on GPU** is TensorRT execution only; the three-way table's **engine** stage also holds the host-to-device and device-to-host copies and the Python around the call, so it is larger than engine on GPU, and **host** here is everything else of the end-to-end time (pre- and post-processing included). The two splits are not interchangeable columns.
 <!-- TABLE:ft_latency_stages_gpu_note END -->
 
 <!-- TABLE:ft_latency_stages_gpu START -->
@@ -970,17 +970,20 @@ Re-timed on 2 further single Google T4 VMs (n1-standard-8; us-central1-f, Xeon 2
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | YOLO26m | 640 | us-central1-b | 15.2 | 15.5 | 3.2 | 8.1 | 0.6 | 3.3 | 5.5 | 9.7 | 15.6 | 0.98x | 433/433 | noise-floor anchor |
 | YOLO26m | 640 | us-central1-f | 14.5 | 15.4 | 3.2 | 7.7 | 0.5 | 3.2 | 5.3 | 9.2 | 15.6 | 0.93x | 433/433 | noise-floor anchor |
+| YOLO26m | 640 | us-central1-f (like-for-like run) | 15.4 | 15.9 | 3.3 | 8.1 | 0.6 | 3.4 | 5.6 | 9.8 | 15.6 | 0.99x | 433/433 | noise-floor anchor |
 | YOLOX-M | 640 | us-central1-b | 16.3 | 16.8 | 2.6 | 8.4 | 2.0 | 3.3 | 5.8 | 10.5 | 16.6 | 0.98x | 435/435 | — |
 | YOLOX-M, GPU NMS | 640 | us-central1-b | 13.6 | 14.0 | 2.3 | 7.6 | 0.6 | 3.2 | 4.9 | 8.7 | 15.9 | 0.85x | 435/435 | NMS on the GPU |
 | DEIM-M (e1_lr2) | 640 | us-central1-f | 40.0 | 41.0 | 20.5 | 14.8 | 0.6 | 4.2 | 12.1 | 27.9 | 41.2 | 0.97x | 441/455 | — |
 | YOLOX-M | 1280 | us-central1-f | 55.0 | 56.2 | 17.9 | 28.6 | 3.3 | 5.4 | 18.3 | 36.7 | 56.1 | 0.98x | 421/421 | — |
+| YOLOX-M | 1280 | us-central1-f (like-for-like run) | 56.5 | 57.7 | 19.1 | 29.1 | 3.3 | 5.0 | 18.5 | 38.0 | 56.1 | 1.01x | 421/421 | — |
 | YOLOX-M, GPU NMS | 1280 | us-central1-f | 51.6 | 52.7 | 17.7 | 28.1 | 0.6 | 5.3 | 18.2 | 33.4 | 51.4 | 1.01x | 421/421 | NMS on the GPU |
 | DEIM-M | 1280 | us-central1-f | 90.1 | 92.0 | 46.6 | 38.2 | 0.6 | 4.8 | 28.6 | 61.7 | 97.1 | 0.93x | 415/428 | — |
 | DEIM-M, cv2 resize | 1280 | us-central1-f | 52.4 | 53.6 | 19.1 | 28.1 | 0.6 | 4.7 | 18.3 | 34.1 | 51.6 | 1.02x | 414/428 | cv2.resize; accuracy not scored |
+| YOLO26m (1280_s0) | 1280 | us-central1-f (like-for-like run) | 54.7 | 57.2 | 21.1 | 28.3 | 0.7 | 5.0 | 18.3 | 36.3 | — | — | 420/421 | — |
 <!-- TABLE:ft_latency_stages_gpu END -->
 
 <!-- TABLE:ft_latency_harness_note START -->
-**The 1280 comparison with YOLO26m is not like for like.** The YOLO26m @1280 row of the foundation section (33.3 ms: engine on GPU 16.1, host 17.2) was timed by a different harness (the Ultralytics-based `trt_eval` runner, us-central1-a, Xeon 2.3 GHz) from the YOLOX-M @1280 row above (55.0 ms: engine on GPU 18.3, host 36.7; the object-detection-eval detector class, us-central1-f). Engine on GPU differs by 2.2 ms and host by 19.5 ms, so part of the gap is the harness, not the model. At 640 both models go through the same detector-class harness.
+**The 1280 comparison with YOLO26m, like for like.** Through the same object-detection-eval detector-class harness on one VM (us-central1-f (like-for-like run)), YOLO26m @1280 takes 54.7 ms (engine on GPU 18.3, host 36.3) and YOLOX-M @1280 56.5 ms (engine on GPU 18.5, host 38.0): YOLO26m is 1.8 ms (3%) lower, inside the 12% VM-to-VM spread of the anchor. The foundation section's YOLO26m @1280 row (33.3 ms: engine on GPU 16.1, host 17.2) was timed by a different harness (the Ultralytics-based `trt_eval` runner, us-central1-a, Xeon 2.3 GHz) and is 21.4 ms below the detector-class number; engine on GPU differs by 2.2 ms and host by 19.2 ms, so most of that difference is the harness, not the model. Quote the 1280 YOLO26m against YOLOX-M comparison from the detector-class numbers; at 640 both models go through that harness anyway.
 <!-- TABLE:ft_latency_harness_note END -->
 
 ### The foundation rows in the same Google environment

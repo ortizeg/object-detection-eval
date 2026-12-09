@@ -933,6 +933,11 @@ trt_stages_gpu:
   - {key: yolo26m_640_pub, file: trt_e2e_gcp_det_split_640/out/yolo26m_640_pub.json, run: us-central1-b, env: "us-central1-b, Xeon 2.30 GHz"}
   - {key: yoloxm_640_pub, file: trt_e2e_gcp_det_split_640/out/yoloxm_640_pub.json, run: us-central1-b, env: "us-central1-b, Xeon 2.30 GHz"}
   - {key: yoloxm_640_pub_nms, file: trt_e2e_gcp_det_split_640/out/yoloxm_640_pub_nms.json, run: us-central1-b, env: "us-central1-b, Xeon 2.30 GHz"}
+  # One VM, one harness, for the YOLO26m @1280 against YOLOX-M @1280 comparison (the YOLO26m @1280
+  # row has no six-VM counterpart, so it carries its own label and input).
+  - {key: yolo26m_640_pub, file: trt_e2e_gcp_det_split_yolo26_1280/out/yolo26m_640_pub.json, run: us-central1-f (like-for-like run), env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: yolo26m_1280_s0, file: trt_e2e_gcp_det_split_yolo26_1280/out/yolo26m_1280_s0.json, run: us-central1-f (like-for-like run), env: "us-central1-f, Xeon 2.30 GHz", label: "YOLO26m (1280_s0)", input: "1280"}
+  - {key: yoloxm_1280_e1_s0, file: trt_e2e_gcp_det_split_yolo26_1280/out/yoloxm_1280_e1_s0.json, run: us-central1-f (like-for-like run), env: "us-central1-f, Xeon 2.30 GHz"}
 
 # The foundation and VLM rows re-timed on dedicated Google T4s (n1-standard-8, us-central1), one
 # environment. Paths are under the sibling repo's results/. engine_gpu / host is the two-way split

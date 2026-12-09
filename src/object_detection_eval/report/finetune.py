@@ -351,6 +351,8 @@ class StageGpuEntry(BaseModel):
     host_ms: float
     run: str = ""
     env: str = ""
+    label: str = ""
+    input: str = ""
     pre_ms: float | None = None
     engine_ms: float | None = None
     post_ms: float | None = None
@@ -1926,8 +1928,8 @@ def stages_gpu_table(results: FinetuneResults) -> str:
         )
         body.append(
             [
-                _EM_DASH if base is None else base.label,
-                _EM_DASH if base is None else base.input,
+                (e.label or _EM_DASH) if base is None else base.label,
+                (e.input or _EM_DASH) if base is None else base.input,
                 e.run or _EM_DASH,
                 f"{e.median_ms:.1f}",
                 f"{e.p90_ms:.1f}",
@@ -1954,7 +1956,7 @@ def stages_gpu_note(results: FinetuneResults) -> str:
         return "_No GPU / host split of the closed-set detectors recorded._"
     pairs = [(e, b) for e in rows if (b := _stage_row(results, e.key)) is not None]
     ratios = sorted(e.median_ms / b.median_ms for e, b in pairs)
-    kept = len(summary.rows) - len({e.key for e in rows})
+    kept = len(summary.rows) - len({e.key for e in rows if _stage_row(results, e.key)})
     runs: dict[str, list[StageGpuEntry]] = {}
     for e in rows:
         runs.setdefault(e.run or "run", []).append(e)
@@ -2091,28 +2093,45 @@ def nms_finding(results: FinetuneResults) -> str:
 def harness_note(
     results: FinetuneResults, found_key: str = "yolo26m_1280_s0", det_key: str = "yoloxm_1280_e1_s0"
 ) -> str:
-    """Why the YOLO26m @1280 and YOLOX-M @1280 rows are not like for like, from both rows."""
+    """YOLO26m against YOLOX-M at 1280 through one harness on one VM, and the other harness."""
     found = next((e for e in results.trt_gcp_found if e.key == found_key), None)
-    det = next((e for e in results.trt_stages_gpu if e.key == det_key), None)
+    summary = results.trt_stages
+    runs = {e.run for e in results.trt_stages_gpu if e.key == found_key}
     if (
         found is None
-        or det is None
+        or summary is None
         or found.trt_ms is None
         or found.engine_gpu_ms is None
         or found.host_ms is None
+        or not runs
     ):
         return ""
+    run = sorted(runs)[0]
+    a = next(e for e in results.trt_stages_gpu if e.key == found_key and e.run == run)
+    b = next((e for e in results.trt_stages_gpu if e.key == det_key and e.run == run), None)
+    if b is None:
+        return ""
+    gap = a.median_ms - b.median_ms
+    spread = summary.anchor.spread_pct
+    pct = abs(gap) / max(a.median_ms, b.median_ms) * 100
+    lower = a if gap < 0 else b
+    names = {a.key: "YOLO26m", b.key: "YOLOX-M"}
     where = f", {found.env}" if found.env else ""
     return (
-        f"**The 1280 comparison with YOLO26m is not like for like.** The YOLO26m @1280 row "
-        f"of the foundation section ({found.trt_ms:.1f} ms: engine on GPU "
-        f"{found.engine_gpu_ms:.1f}, host {found.host_ms:.1f}) was timed by a different "
-        f"harness (the Ultralytics-based `trt_eval` runner{where}) from the YOLOX-M @1280 row "
-        f"above ({det.median_ms:.1f} ms: engine on GPU {det.engine_gpu_ms:.1f}, host "
-        f"{det.host_ms:.1f}; the object-detection-eval detector class, {det.run or 'one VM'}). "
-        f"Engine on GPU differs by {abs(det.engine_gpu_ms - found.engine_gpu_ms):.1f} ms and "
-        f"host by {abs(det.host_ms - found.host_ms):.1f} ms, so part of the gap is the harness, "
-        "not the model. At 640 both models go through the same detector-class harness."
+        f"**The 1280 comparison with YOLO26m, like for like.** Through the same "
+        f"object-detection-eval detector-class harness on one VM ({run}), YOLO26m @1280 takes "
+        f"{a.median_ms:.1f} ms (engine on GPU {a.engine_gpu_ms:.1f}, host {a.host_ms:.1f}) and "
+        f"YOLOX-M @1280 {b.median_ms:.1f} ms (engine on GPU {b.engine_gpu_ms:.1f}, host "
+        f"{b.host_ms:.1f}): {names[lower.key]} is {abs(gap):.1f} ms ({pct:.0f}%) lower, "
+        f"{'inside' if pct < spread else 'outside'} the {spread:.0f}% VM-to-VM spread of the "
+        f"anchor. The foundation section's YOLO26m @1280 row ({found.trt_ms:.1f} ms: engine on "
+        f"GPU {found.engine_gpu_ms:.1f}, host {found.host_ms:.1f}) was timed by a different "
+        f"harness (the Ultralytics-based `trt_eval` runner{where}) and is "
+        f"{abs(a.median_ms - found.trt_ms):.1f} ms below the detector-class number; engine on "
+        f"GPU differs by {abs(a.engine_gpu_ms - found.engine_gpu_ms):.1f} ms and host by "
+        f"{abs(a.host_ms - found.host_ms):.1f} ms, so most of that difference is the harness, "
+        "not the model. Quote the 1280 YOLO26m against YOLOX-M comparison from the "
+        "detector-class numbers; at 640 both models go through that harness anyway."
     )
 
 

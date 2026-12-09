@@ -263,6 +263,8 @@ class StageGpuSpec(_Frozen):
     file: str
     run: str = ""
     env: str = ""
+    label: str = ""  # only for a row with no six-VM counterpart
+    input: str = ""
 
 
 class TrtSpec(_Frozen):
@@ -755,6 +757,8 @@ def stage_gpu_records(
                 **extra,
                 "run": spec.run,
                 "env": spec.env,
+                "label": spec.label,
+                "input": spec.input,
                 "key": spec.key,
                 "median_ms": float(block["reported_median_ms"]),
                 "p90_ms": float(block["reported_p90_ms"]),
