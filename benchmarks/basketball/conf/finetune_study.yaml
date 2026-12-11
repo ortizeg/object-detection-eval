@@ -917,9 +917,54 @@ trt_e2e: trt_e2e/summary.json
 # Per-stage (pre-processing / engine / post-processing) timing of the closed-set detectors
 # on six Google T4 VMs, as collected by common/collect_gcp_stages.py.
 trt_stages: trt_e2e_gcp/summary.json
+# The new-post closed-set rows re-timed on single Google T4 VMs with the GPU-execution hook (the
+# two-way engine_gpu / host split the foundation rows use; each file also carries the three-way
+# split of the same calls), kept in their own table rather than mixed into the six-VM columns
+# above. `key` is the row's key in the six-VM summary; `file` is the det_e2e.py output in the
+# sibling repo's results/; `run` labels the VM (zone) and `env` its CPU. The old published-640
+# rows of the first post were not rerun, except YOLOX-M @640 and the anchor.
+trt_stages_gpu:
+  - {key: yolo26m_640_pub, file: trt_e2e_gcp_det_split/out/yolo26m_640_pub.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: deimm_640_e1_lr2, file: trt_e2e_gcp_det_split/out/deimm_640_e1_lr2.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: deimm_1280_s0, file: trt_e2e_gcp_det_split/out/deimm_1280_s0.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: deimm_1280_s0_cv2pre, file: trt_e2e_gcp_det_split/out/deimm_1280_s0_cv2pre.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: yoloxm_1280_e1_s0, file: trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: yoloxm_1280_e1_s0_nms, file: trt_e2e_gcp_det_split/out/yoloxm_1280_e1_s0_nms.json, run: us-central1-f, env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: yolo26m_640_pub, file: trt_e2e_gcp_det_split_640/out/yolo26m_640_pub.json, run: us-central1-b, env: "us-central1-b, Xeon 2.30 GHz"}
+  - {key: yoloxm_640_pub, file: trt_e2e_gcp_det_split_640/out/yoloxm_640_pub.json, run: us-central1-b, env: "us-central1-b, Xeon 2.30 GHz"}
+  - {key: yoloxm_640_pub_nms, file: trt_e2e_gcp_det_split_640/out/yoloxm_640_pub_nms.json, run: us-central1-b, env: "us-central1-b, Xeon 2.30 GHz"}
+  # One VM, one harness, for the YOLO26m @1280 against YOLOX-M @1280 comparison (the YOLO26m @1280
+  # row has no six-VM counterpart, so it carries its own label and input).
+  - {key: yolo26m_640_pub, file: trt_e2e_gcp_det_split_yolo26_1280/out/yolo26m_640_pub.json, run: us-central1-f (like-for-like run), env: "us-central1-f, Xeon 2.30 GHz"}
+  - {key: yolo26m_1280_s0, file: trt_e2e_gcp_det_split_yolo26_1280/out/yolo26m_1280_s0.json, run: us-central1-f (like-for-like run), env: "us-central1-f, Xeon 2.30 GHz", label: "YOLO26m (1280_s0)", input: "1280"}
+  - {key: yoloxm_1280_e1_s0, file: trt_e2e_gcp_det_split_yolo26_1280/out/yoloxm_1280_e1_s0.json, run: us-central1-f (like-for-like run), env: "us-central1-f, Xeon 2.30 GHz"}
+
+# The foundation and VLM rows re-timed on dedicated Google T4s (n1-standard-8, us-central1), one
+# environment. Paths are under the sibling repo's results/. engine_gpu / host is the two-way split
+# of common/trt_stages.py; `stages` names a re-measure file where the latency run's own split used
+# the broken hook (Florence-2, Qwen3-VL).
+trt_gcp_found:
+  - {key: yoloe_full_640, label: "YOLOE-26x @640 (full)", input: "640x640", latency: trt_e2e_gcp_found/yoloe_full_640/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloe_full_640/valid_metrics.json}
+  - {key: yoloe_full, label: "YOLOE-26x @1280 (full)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloe_full/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloe_full/valid_metrics.json}
+  - {key: yoloworld_full_nms, label: "YOLO-World-v2-x @1280 (full)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloworld_full_nms/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloworld_full_nms/valid_metrics.json}
+  - {key: yoloworld_peft_nms, label: "YOLO-World-v2-x @1280 (peft)", input: "1280x1280", latency: trt_e2e_gcp_found/yoloworld_peft_nms/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yoloworld_peft_nms/valid_metrics.json}
+  - {key: yolo26m_1280_s0, label: "YOLO26m @1280 (1280_s0)", input: "1280x1280", env: "us-central1-a, Xeon 2.3 GHz", latency: trt_e2e_gcp_found/yolo26m_1280_s0/trt.json, block: ["e2e"], gpu_compute: [gpu_compute_real_input, reported_median_ms], valid: trt_e2e_gcp_found/yolo26m_1280_s0/valid_metrics.json}
+  - {key: deimv2_m, label: "DEIMv2-M (full)", input: "640x640", latency: trt_e2e_gcp_found/deimv2_m/deimv2_m_e2e.json, valid: trt_e2e_gcp_found/deimv2_m/valid_metrics.json}
+  - {key: llmdet_640, label: "LLMDet-large @640 (peft_640_s0)", input: "360x640", latency: trt_e2e_gcp_found/llmdet_640/e2e.json, valid: trt_e2e_gcp_found/llmdet_640/valid_metrics.json}
+  - {key: llmdet_native, label: "LLMDet-large (peft)", input: "750x1333", latency: trt_e2e_gcp_found/llmdet_native/e2e.json, valid: trt_e2e_gcp_found/llmdet_native/valid_metrics.json}
+  - {key: mmgd_640, label: "MM-Grounding-DINO-B @640 (peft_640_s0)", input: "360x640", latency: trt_e2e_gcp_found/mmgd_640/e2e.json, valid: trt_e2e_gcp_found/mmgd_640/valid_metrics.json}
+  - {key: mmgd_native, label: "MM-Grounding-DINO-B (peft)", input: "800x1422", latency: trt_e2e_gcp_found/mmgd_native/e2e.json, valid: trt_e2e_gcp_found/mmgd_native/valid_metrics.json}
+  - {key: owlv2, label: "OWLv2-L/14 (full)", input: "1008x1008", latency: trt_e2e_gcp_found/owlv2/e2e_fp16.json, block: ["cv2pre"], variant: [hfpre], variant_label: "the HF image processor", valid: trt_e2e_gcp_found/owlv2/valid_cv2pre_metrics.json}
+  - {key: sam3, label: "SAM 3 (full)", input: "1008x1008", latency: trt_e2e_gcp_found/sam3/trt_fp16.json, block: ["e2e"], valid: trt_e2e_gcp_found/sam3/valid_metrics.json}
+  - {key: florence2, label: "Florence-2-large (full)", input: "768x768", latency: trt_e2e_gcp_found/florence2/out/latency_trt_t4.json, stages: trt_e2e_gcp_found/florence2/out/stages_fixed.json, valid: trt_e2e_gcp_found/florence2/valid_metrics.json}
+  - {key: paligemma2_448, label: "PaliGemma 2 3B-448 (peft)", input: "448x448", latency: trt_e2e_gcp_found/paligemma2_448/out/latency_trt_t4.json, valid: trt_e2e_gcp_found/paligemma2_448/valid_metrics.json}
+  - {key: paligemma2_896, label: "PaliGemma 2 3B-896 (peft_896)", input: "896x896", latency: trt_e2e_gcp_found/paligemma2_896/out/latency_trt_t4.json, valid: trt_e2e_gcp_found/paligemma2_896/valid_metrics.json}
+  - {key: smolvlm2, label: "SmolVLM2-2.2B (peft)", input: "SigLIP tiles", latency: trt_e2e_gcp_found/smolvlm2/out/latency_trt_t4.json, valid: trt_e2e_gcp_found/smolvlm2/valid_metrics.json}
+  - {key: qwen3vl, label: "Qwen3-VL 4B (full)", input: "1920x1088", latency: trt_e2e_gcp_found/qwen3vl/latency_trt_t4.json, stages: trt_e2e_gcp_found/qwen3vl/stages_fixed.json, valid: trt_e2e_gcp_found/qwen3vl/valid_trt_metrics.json}
+  - {key: paligemma2_896_fixedshape, label: "PaliGemma 2 3B-896 (peft_896), fixed-shape engine", input: "896x896", valid: trt_e2e_gcp_found/paligemma2_896_fixedshape_FAILED/valid_metrics.json, rejected: "fixed-shape engine failed its val check; its latency is not quoted"}
 
 # Timings this study does not have, listed in the report so their absence is explicit.
 not_timed:
   - {what: "RTMDet-M end to end under TensorRT from the published ONNX", why: "TensorRT 10.3 cannot build it (its TopK asks for more than 3840 elements); it is timed only with the EfficientNMS graft, in the stage table"}
-  - {what: "A stage breakdown (pre-processing / engine / post-processing) of the foundation detectors and VLMs", why: "only the closed-set detectors have one; re-timing the rest in the same Google environment is in progress"}
+  - {what: "A three-way stage breakdown (pre-processing / engine / post-processing) of the foundation detectors and VLMs", why: "they have the two-way engine-on-GPU / host split only; the closed-set detectors have the three-way one"}
   - {what: "DEIMv2-L under TensorRT", why: "no engine we built returns correct detections (val 0.000 in fp16 and with the backbone pinned to fp32), though ONNX Runtime scores 0.705 on the same export"}
